@@ -122,10 +122,15 @@ class NewRepoTest(unittest.TestCase):
     def test_8_no_private_leftovers(self):
         self.build()
         pattern = re.compile(r"codyssey|statamic|lemon|zernio|cloudflare", re.I)
+        # The rule copies in .ai/rules are verbatim copies of the public Kanon references, guarded by
+        # tests/test_rules_drift.py, and their generated header names the source repo.
+        skip = {".ai"}
         for path in all_paths(self.repo):
+            if os.path.relpath(path, self.repo).split(os.sep)[0] in skip:
+                continue
             self.assertIsNone(pattern.search(os.path.relpath(path, self.repo)), path)
         for path, text in file_texts(self.repo):
-            if path.endswith("composer.lock"):
+            if path.endswith("composer.lock") or os.path.relpath(path, self.repo).split(os.sep)[0] in skip:
                 continue
             self.assertIsNone(pattern.search(text), path)
         for private in (".env", "auth.json", "patches.lock.json"):
