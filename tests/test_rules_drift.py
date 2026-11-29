@@ -1,14 +1,14 @@
 """Rule copies: template/.ai/rules/ must match the Kanon references in codysseydev/codyssey-skills.
 
-The drift test runs `scripts/sync-rules.py --check` against current codyssey-skills main (or the
+The drift test runs `template/scripts/sync-rules.py --check` against current codyssey-skills main (or the
 checkout in KANON_SKILLS_DIR) and needs network access when no checkout is given. The unit tests
 use a fake skills directory and need neither.
     python3 -m unittest tests.test_rules_drift -v"""
 import importlib.util, json, os, re, subprocess, sys, tempfile, unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SCRIPT = os.path.join(REPO, "scripts", "sync-rules.py")
-MANIFEST = os.path.join(REPO, "scripts", "rules-manifest.json")
+SCRIPT = os.path.join(REPO, "template", "scripts", "sync-rules.py")
+MANIFEST = os.path.join(REPO, "template", "scripts", "rules-manifest.json")
 INDEX = os.path.join(REPO, "template", ".ai", "rules", "index.md")
 
 spec = importlib.util.spec_from_file_location("sync_rules", SCRIPT)
@@ -82,7 +82,20 @@ class SyncRulesTest(unittest.TestCase):
 
     def test_stray_file(self):
         self.write(self.rules, "extra.md", "# Extra\n")
-        self.assertEqual(["extra.md: in template/.ai/rules/ but not in the manifest"], self.check())
+        self.assertEqual(["extra.md: in .ai/rules/ but not in the manifest"], self.check())
+
+    def test_local_rule_is_not_stray(self):
+        self.write(self.rules, "local-foo.md", "# Local\n")
+        self.assertEqual([], self.check())
+
+    def test_local_rule_survives_sync_byte_identical(self):
+        text = "# Local\r\n\nProduct decision.\n"
+        self.write(self.rules, "local-foo.md", text)
+        self.write(self.skills, "kanon/a.md", "# A\n\nNew body.\n")
+        sync_rules.sync(self.skills, self.rules, self.manifest)
+        with open(os.path.join(self.rules, "local-foo.md"), "rb") as f:
+            self.assertEqual(text.encode(), f.read())
+        self.assertEqual([], self.check())
 
     def test_check_writes_nothing(self):
         self.write(self.skills, "kanon/a.md", "# A\n\nNew body.\n")
