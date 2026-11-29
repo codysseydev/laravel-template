@@ -38,7 +38,7 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 
 - `modules.php`: the one list of modules. Provider registration, PHPArkitect, PHPStan, Rector and the module isolation rule read it. PHPUnit scans the namespace folder and `ModuleListTest` fails when the folder and the list disagree.
 - `Health/GetStatus`: the sample slice. A query, its handler wired with `Bus::map`, a controller, a resource and a feature test that needs MySQL.
-- `.factory/recipe.yml`: setup, checks and teardown. Checks run in Docker with a dedicated Compose file and project name, publish no host ports and do not touch a running dev stack.
+- `.factory/recipe.yml`: setup, checks and teardown. Checks run in Docker with a dedicated Compose file (php, mysql and redis) and project name, publish no host ports and do not touch a running dev stack.
 - Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five.
 - Dev stack: `docker-compose.yml` plus `docker-compose.dev.yml` (Traefik, PHP, MySQL 8.4, Redis, Mailpit, queue, scheduler), started with `spin up`.
 - GitHub Actions for the five gates.
