@@ -86,7 +86,7 @@ def substitute_file_text(name, text, tokens):
 
 def copy_tree(source, target, tokens):
     for root, dirs, files in os.walk(source):
-        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", ".cache"))
         rel_root = os.path.relpath(root, source)
         dest_root = target if rel_root == "." else os.path.join(target, substitute(rel_root, tokens))
         os.makedirs(dest_root, exist_ok=True)
@@ -147,7 +147,7 @@ def refresh_lock_hash(target):
 def leftover_tokens(target):
     found = []
     for root, dirs, files in os.walk(target):
-        dirs[:] = [d for d in dirs if d not in (".git", "vendor", "node_modules")]
+        dirs[:] = [d for d in dirs if d not in (".git", "vendor", "node_modules", ".cache")]
         for name in dirs + files:
             if TOKEN_RE.search(name):
                 found.append(os.path.relpath(os.path.join(root, name), target))

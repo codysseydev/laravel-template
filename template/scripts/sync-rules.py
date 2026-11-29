@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Keep template/.ai/rules/ in line with the Kanon references in codysseydev/codyssey-skills.
+"""Keep .ai/rules/ in line with the Kanon references in the public Kanon source repository.
 
 Each rule copy is a `paths:` frontmatter block, a blank line, then the body of its source file.
-scripts/rules-manifest.json lists every copy: its file name, its source path inside
-codyssey-skills and its globs. Globs may hold {{PRODUCT_NAMESPACE}}; tokens stay as written.
+scripts/rules-manifest.json lists every copy: its file name, its source path inside the Kanon
+source repository and its globs. The script finds its repository root as its own scripts/..,
+so it works the same at the template root (run it as template/scripts/sync-rules.py) and in
+a generated product (scripts/sync-rules.py).
 
     python3 scripts/sync-rules.py            write every copy
     python3 scripts/sync-rules.py --check    write nothing, exit 1 when a copy drifted
+
+Files named local-*.md in .ai/rules/ belong to the product: --check ignores them and a sync
+never touches them.
 
 Source of the references, first match wins:
     --skills <dir>, then the KANON_SKILLS_DIR environment variable, then a shallow clone of
@@ -16,8 +21,8 @@ import argparse, json, os, subprocess, sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules-manifest.json")
-RULES = os.path.join(REPO, "template", ".ai", "rules")
-CACHE = os.path.join(REPO, ".cache", "codyssey-skills")
+RULES = os.path.join(REPO, ".ai", "rules")
+CACHE = os.path.join(REPO, ".cache/codyssey-skills")
 SKILLS_URL = "https://github.com/codysseydev/codyssey-skills"
 
 
@@ -75,15 +80,15 @@ def sync(skills, rules_dir=RULES, manifest=None, check=False):
     known = {r["file"] for r in rules} | {"index.md"}
     if os.path.isdir(rules_dir):
         for name in sorted(os.listdir(rules_dir)):
-            if name not in known:
-                problems.append(f"{name}: in template/.ai/rules/ but not in the manifest")
+            if name not in known and not (name.startswith("local-") and name.endswith(".md")):
+                problems.append(f"{name}: in .ai/rules/ but not in the manifest")
     return problems
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="write nothing, exit 1 when a copy drifted")
-    ap.add_argument("--skills", help="path to a codyssey-skills checkout")
+    ap.add_argument("--skills", help="path to a checkout of the Kanon source repository")
     args = ap.parse_args(argv)
     problems = sync(skills_dir(args.skills), check=args.check)
     if args.check:
@@ -91,11 +96,11 @@ def main(argv=None):
             print("Rule copies drifted. Run: python3 scripts/sync-rules.py", file=sys.stderr)
             print("\n".join(problems), file=sys.stderr)
             return 1
-        print("Rule copies match codyssey-skills.")
+        print("Rule copies match the Kanon source repository.")
         return 0
     for p in problems:
         print("updated " + p if "not in the manifest" not in p and "not found" not in p else "WARNING " + p)
-    print(f"{len(load_manifest())} rule copies in line with codyssey-skills.")
+    print(f"{len(load_manifest())} rule copies in line with the Kanon source repository.")
     return 1 if any("not in the manifest" in p or "not found" in p for p in problems) else 0
 
 
