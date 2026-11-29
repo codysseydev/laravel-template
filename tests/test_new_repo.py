@@ -203,6 +203,18 @@ class NewRepoTest(unittest.TestCase):
     def test_15_template_gitignore_ignores_worktrees(self):
         self.assertIn("/.claude/worktrees", read(os.path.join(TEMPLATE, ".gitignore")))
 
+    def test_16_generated_repo_runs_slice_completeness(self):
+        self.build()
+        self.assertTrue(os.path.isfile(os.path.join(self.repo, "tests", "Architecture", "SliceCompletenessTest.php")))
+        phpunit = read(os.path.join(self.repo, "phpunit.xml"))
+        self.assertRegex(phpunit, r"<directory[^>]*>tests/Architecture</directory>")
+        scripts = json.loads(read(os.path.join(self.repo, "composer.json")))["scripts"]["test"]
+        artisan = [line for line in scripts if "artisan test" in line]
+        self.assertTrue(artisan, scripts)
+        for line in artisan:
+            self.assertNotIn("--testsuite", line)
+            self.assertNotIn("--filter", line)
+
 
 if __name__ == "__main__":
     unittest.main()
