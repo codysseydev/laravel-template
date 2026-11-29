@@ -119,6 +119,20 @@ class NewRepoTest(unittest.TestCase):
         factory = read(os.path.join(self.repo, "docker-compose.factory.yml"))
         self.assertNotRegex(factory, r"^\s*(ports|container_name):", "factory compose must not bind ports or name containers")
 
+    def test_7b_factory_compose_provides_app_services(self):
+        self.build()
+        compose = read(os.path.join(self.repo, "docker-compose.factory.yml"))
+        services = set(re.findall(r"^  ([a-z][a-z0-9_-]*):\s*$", compose, re.M))
+        env = dict(re.findall(r"^([A-Z_]+)=(\S*)\s*$", read(os.path.join(self.repo, ".env.example")), re.M))
+        for key in ("CACHE_STORE", "QUEUE_CONNECTION", "SESSION_DRIVER"):
+            if env.get(key) == "redis":
+                self.assertIn("redis", services, f"{key}=redis needs a redis service in docker-compose.factory.yml")
+        self.assertIn(env["DB_HOST"], services, "DB_HOST must name a factory compose service")
+        recipe = read(os.path.join(self.repo, ".factory", "recipe.yml"))
+        started = re.search(r"^    run: .* up -d --wait (.+)$", recipe, re.M)
+        self.assertIsNotNone(started, "recipe must start services with up -d --wait")
+        self.assertEqual(set(started.group(1).split()), services - {"php"})
+
     def test_8_no_private_leftovers(self):
         self.build()
         pattern = re.compile(r"codyssey|statamic|lemon|zernio|cloudflare", re.I)

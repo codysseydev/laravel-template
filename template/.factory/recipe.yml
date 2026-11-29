@@ -3,7 +3,7 @@ setup:
   - name: build
     run: docker compose -p {{PRODUCT_SLUG}}-factory -f docker-compose.factory.yml build php
   - name: services
-    run: docker compose -p {{PRODUCT_SLUG}}-factory -f docker-compose.factory.yml up -d --wait mysql
+    run: docker compose -p {{PRODUCT_SLUG}}-factory -f docker-compose.factory.yml up -d --wait mysql redis
   - name: install
     run: docker compose -p {{PRODUCT_SLUG}}-factory -f docker-compose.factory.yml run --rm -T --user "$(id -u):$(id -g)" php composer install --no-interaction --no-progress
   - name: env

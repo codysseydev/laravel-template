@@ -22,8 +22,11 @@ services:
       DB_DATABASE: testing
       DB_USERNAME: root
       DB_PASSWORD: root
+      REDIS_HOST: redis
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   mysql:
@@ -33,6 +36,14 @@ services:
       MYSQL_DATABASE: testing
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:8
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 3s
       timeout: 5s
       retries: 30
