@@ -88,7 +88,7 @@
     },
     {
       "file": "php-core.md",
-      "source": "kanon/laravel-kanon/references/php-core.md",
+      "source": "kanon/php-kanon/references/php-core.md",
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**",
@@ -97,7 +97,7 @@
     },
     {
       "file": "reliability.md",
-      "source": "kanon/laravel-kanon/references/reliability.md",
+      "source": "kanon/php-kanon/references/reliability.md",
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**"
       ]
