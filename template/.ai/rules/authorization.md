@@ -17,6 +17,8 @@ Applies to: owned-resource handlers, capability-gated routes, guards, Form Reque
 ## Ownership gates live in model lookups
 
 - `AUTH-003` An owned-resource handler **MUST** resolve actor plus resource through a model method that asserts membership/ownership and throws: `Team::findByIdForMemberOrFail($teamId, $userId)` for reads, `findByIdForAdminOrFail(...)` or an `*AsAdmin(...)` write method for privileged writes. Never `find()` plus a manual check in the handler.
+- `AUTH-008` The ownership gate **MUST** run before any state check, so a non-owner learns nothing about the resource's state.
+- `AUTH-009` An ownership comparison **MUST** be strict (`!==`) on integer-cast id columns, never loose `==`.
 - `AUTH-004` The gate **MUST** throw a domain exception that renders itself as 403. Controllers **MUST NOT** build 403 responses inline.
 
 ## Authentication vs authorization split
@@ -26,7 +28,7 @@ Applies to: owned-resource handlers, capability-gated routes, guards, Form Reque
 
 ## Capabilities and guards
 
-- `AUTH-006` Capability-gated endpoints **MUST** use ability middleware with a typed constant (`'abilities:'.PublishingAbility::NAME`), never a string literal.
+- `AUTH-006` Capability-gated endpoints **MUST** use ability middleware with a typed constant (`'abilities:'.PublishingAbility::NAME`), never a string literal. A Gate ability checked in a Form Request's `authorize()` **MUST** also be named by a typed constant (`$this->user()->can(FrontDeskAbility::CHECK_IN)`), never a string literal.
 - `AUTH-007` Separate application surfaces **MUST** use separate guards; an admin panel authenticates through its own guard plus an access check (`canAccessPanel()`-style), never the customer app's guard or role enums (see `isolation.md`).
 
 ## What is NOT a violation
