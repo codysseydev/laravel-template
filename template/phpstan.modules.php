@@ -21,9 +21,14 @@ foreach ($product['modules'] as $module) {
     }
 }
 
+// Paths from a PHP config file are not resolved against this folder the way
+// NEON paths are. A baseline only matches absolute paths, and PHPStan run from
+// another directory cannot find relative ones.
+$absolute = static fn (array $relative): array => array_map(static fn (string $path): string => __DIR__.'/'.$path, $relative);
+
 return [
     'parameters' => [
-        'paths' => $paths,
-        'databaseMigrationsPath' => $migrations,
+        'paths' => $absolute($paths),
+        'databaseMigrationsPath' => $absolute($migrations),
     ],
 ];
