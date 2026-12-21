@@ -297,6 +297,15 @@ class NewRepoTest(unittest.TestCase):
     def test_21_template_gitignore_ignores_cache(self):
         self.assertIn("/.cache", read(os.path.join(TEMPLATE, ".gitignore")).splitlines())
 
+    def test_22_phpstan_paths_and_migrations_are_absolute(self):
+        """PHPStan does not resolve paths from a PHP include against the config folder (baseline entries are
+        ignored, a run from another directory fails). The generated config must prefix both lists with __DIR__."""
+        self.build()
+        text = read(os.path.join(self.repo, "phpstan.modules.php"))
+        self.assertRegex(text, r"\$absolute = static fn \(array \$relative\): array => array_map\([^\n]*__DIR__\.'/'\.\$path")
+        self.assertIn("'paths' => $absolute($paths),", text)
+        self.assertIn("'databaseMigrationsPath' => $absolute($migrations),", text)
+
 
 if __name__ == "__main__":
     unittest.main()
