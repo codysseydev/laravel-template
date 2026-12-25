@@ -24,7 +24,8 @@ Every coding standard is a path-scoped rule file in `.ai/rules/`, loaded automat
 | `/domain-design` | Strategic design before scaffolding: bounded context, aggregates, integration pattern, event-model slices, glossary delta |
 | `/new-module`, `/new-slice` | Scaffold a bounded context or one feature slice |
 | `/exceptions` | Add a domain exception with its HTTP status |
-| `/preflight` | Run the gates from `.factory/recipe.yml` in order, then the Kanon audit (`laravel-kanon-audit`) of the diff |
+| `/preflight` | Run the gates from `.factory/recipe.yml` in order, then the Kanon audit (`kanon-pr-audit`, needs Node 20+) of the diff |
+| `/laravel-kanon` | The Kanon rulebook for writing Laravel code; the rule files are in `.ai/rules/` |
 | `/openspec-explore`, `/openspec-propose`, `/openspec-apply-change`, `/openspec-sync-specs`, `/openspec-archive-change` | The OpenSpec change workflow |
 
 ## Workflow

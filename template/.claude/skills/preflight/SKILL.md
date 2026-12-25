@@ -36,7 +36,9 @@ Notes that hold for any recipe:
 
 ## Standards review
 
-With every gate green, run the `laravel-kanon-audit` skill on the branch diff. It audits the changes against the Kanon rules, which are the same references copied into `.ai/rules/`. It covers what tooling cannot check: the orchestrator pattern, dependency injection over facades, tell-don't-ask, events as plain fact objects, isolation intent. Report each finding with the rule and the file and line.
+With every gate green, run the `kanon-pr-audit` skill on the branch diff. It audits the changes against the Kanon rules, which are the same references copied into `.ai/rules/`. It covers what tooling cannot check: the orchestrator pattern, dependency injection over facades, tell-don't-ask, events as plain fact objects, isolation intent. Report each finding with the rule and the file and line.
+
+Before the audit, run `command -v node`. The audit's `scripts/findings.mjs` needs Node 20 or newer. When `node` is not on the PATH, stop and tell the user: "The Kanon audit needs Node 20+ and `node` is not on the PATH. Install Node 20 or newer and run `/preflight` again." Do not skip the audit and report ready to push.
 
 ## Final report
 
