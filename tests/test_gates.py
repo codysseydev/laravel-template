@@ -174,6 +174,46 @@ final readonly class RejectOrderHandler
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
+def output_of(run):
+    return f"exit {run.returncode}\n--- stdout ---\n{run.stdout}\n--- stderr ---\n{run.stderr}"
+
+
+def phpstan_findings(run):
+    """The findings in PHPStan's JSON report: {file name: [(identifier, message, line)]}. Fails with the whole output
+    when there is no such report, for example because PHPStan crashed."""
+    found = {}
+    try:
+        report = json.loads(run.stdout[run.stdout.index("{"):])
+        for path, entry in report["files"].items():
+            for m in entry["messages"]:
+                found.setdefault(os.path.basename(path), []).append((m.get("identifier"), m["message"], m["line"]))
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise AssertionError(f"PHPStan printed no report with findings per file ({e!r}): {output_of(run)}") from e
+    return found
+
+
+class PhpstanFindingsTest(unittest.TestCase):
+    """Reads canned PHPStan output, so it needs no Docker."""
+
+    def run_of(self, stdout):
+        return subprocess.CompletedProcess("phpstan", 255, stdout, "PHP Fatal error: Allowed memory size exhausted")
+
+    def test_findings_are_read_after_other_output(self):
+        run = self.run_of("Note: Using configuration file\n" + json.dumps({"files": {"/app/Orders/A.php": {"messages": [
+            {"message": "AUTH-004: no abort", "line": 9, "identifier": "kanon.AUTH004.1"}, {"message": "Other", "line": 3}]}}}))
+        self.assertEqual({"A.php": [("kanon.AUTH004.1", "AUTH-004: no abort", 9), (None, "Other", 3)]}, phpstan_findings(run))
+
+    def test_output_that_is_no_report_shows_what_the_tool_printed(self):
+        for stdout in ("", "Segmentation fault", "in {closure}() on line 3", '{"files": {"a.php"', '{"totals": {}}',
+                       '{"files": [], "errors": ["Class not found"]}', '{"files": {"a.php": {}}}'):
+            with self.subTest(stdout):
+                with self.assertRaises(AssertionError) as raised:
+                    phpstan_findings(self.run_of(stdout))
+                self.assertIn("exit 255", str(raised.exception))
+                self.assertIn(stdout, str(raised.exception))
+                self.assertIn("Allowed memory size exhausted", str(raised.exception))
+
+
 @unittest.skipUnless(os.environ.get("LARAVEL_TEMPLATE_GATES") == "1", "set LARAVEL_TEMPLATE_GATES=1 to run the Docker gate run")
 class KanonCompiledChecksTest(unittest.TestCase):
     """One product with one breaking class per compiled Kanon rule in a scanned module folder. A non-zero exit
@@ -211,7 +251,7 @@ class KanonCompiledChecksTest(unittest.TestCase):
                 subprocess.run(["chmod", "-R", "u+w", repo], capture_output=True)
         text = ANSI.sub("", arkitect.stdout + arkitect.stderr)
         print(f"\n{version}\n--- arkitect (exit {arkitect.returncode}) ---\n{text}")
-        self.assertNotEqual(arkitect.returncode, 0)
+        self.assertNotEqual(arkitect.returncode, 0, output_of(arkitect))
         blocks = {}
         for block in re.split(r"\n(?=\S+ has \d+ violations)", text):
             m = re.match(r"(\S+) has \d+ violations", block)
@@ -219,14 +259,10 @@ class KanonCompiledChecksTest(unittest.TestCase):
                 blocks[m.group(1)] = block
         for rule, cls in (("ARCH-014", "OrderHelper"), ("INT-008", "PaymentGateway"), ("MD-010", "OrderReport")):
             body = blocks.get(f"{NS}\\Orders\\Broken\\{cls}", "")
-            self.assertIn(f"because {rule}:", body, f"{rule} not reported against {cls}\n{text}")
+            self.assertIn(f"because {rule}:", body, f"{rule} not reported against {cls}\n{output_of(arkitect)}")
 
-        self.assertNotEqual(phpstan.returncode, 0)
-        report = json.loads(phpstan.stdout[phpstan.stdout.index("{"):])
-        found = {}
-        for path, entry in report["files"].items():
-            for m in entry["messages"]:
-                found.setdefault(os.path.basename(path), []).append((m.get("identifier"), m["message"], m["line"]))
+        self.assertNotEqual(phpstan.returncode, 0, output_of(phpstan))
+        found = phpstan_findings(phpstan)
         print("--- phpstan ---")
         for name, items in sorted(found.items()):
             for item in items:
@@ -240,8 +276,8 @@ class KanonCompiledChecksTest(unittest.TestCase):
         for name, (identifier, prefix) in expected.items():
             items = found.get(name, [])
             carrying = [i for i in items if i[0] == identifier]
-            self.assertTrue(carrying, f"{name}: {items}")
-            self.assertTrue(any(prefix in i[1] for i in carrying), f"{name}: {items}")
+            self.assertTrue(carrying, f"{name}: {items}\n{output_of(phpstan)}")
+            self.assertTrue(any(prefix in i[1] for i in carrying), f"{name}: {items}\n{output_of(phpstan)}")
         # the clash fixed upstream: abort(403) in a controller is AUTH-004 only, abort() in a handler is MD-032 only
         self.assertFalse(any((i[0] or "").startswith("kanon.MD032") for i in found["ForbiddenController.php"]))
         self.assertFalse(any((i[0] or "").startswith("kanon.AUTH004") for i in found["CancelOrderHandler.php"]))
