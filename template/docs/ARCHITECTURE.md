@@ -43,3 +43,9 @@ Models, factories, enums and exceptions sit in entity concept folders (`<Module>
 ## Gates
 
 The checks every change must pass are listed in `.factory/recipe.yml`, and they run in Docker. Run them with `/preflight`.
+
+## Local development with a frontend
+
+Run the frontend on `http://localhost:3000` and the API on `http://localhost:8000`. Both are on the site `localhost`, so `SameSite=Lax` cookies are sent and the frontend can read a host-only `XSRF-TOKEN` cookie. The template sets no session or CSRF cookie yet; this pairing is what cookie auth needs once a product adds it. `config/cors.php` allows the one origin in `FRONTEND_URL` (`.env.example`) with credentials; set it to one exact origin (`http(s)://host[:port]`, no path, no trailing slash, never `*`). Any other value stops the app at boot (`Framework\Cors\CorsServiceProvider`) with an error that names `FRONTEND_URL`, for web requests and for `artisan` alike, so fix the value first; an empty value allows nothing and does not fail. Open the browser at `localhost`, not `127.0.0.1`.
+
+Traefik routes `{{PRODUCT_SLUG}}.test` and `localhost` to the app. The router is `laravel-{{PRODUCT_SLUG}}`, and the dev Traefik reads only containers labelled `product.slug={{PRODUCT_SLUG}}`. A Traefik without that constraint on the same Docker daemon also registers this router and can claim the `localhost` rule, and host port 8000 is published by one stack at a time.

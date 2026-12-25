@@ -27,11 +27,17 @@ services:
       mysql:
         condition: service_healthy
     labels:
+      # Read by this product's Traefik, which only sees containers with its own
+      # product.slug (see providers.docker.constraints in traefik.yml).
+      - "product.slug={{PRODUCT_SLUG}}"
       - "traefik.enable=true"
-      - "traefik.http.routers.laravel.rule=HostRegexp(`{{PRODUCT_SLUG}}.test`)"
-      - "traefik.http.routers.laravel.entrypoints=web"
-      - "traefik.http.services.laravel.loadbalancer.server.port=8080"
-      - "traefik.http.services.laravel.loadbalancer.server.scheme=http"
+      # Router and service names carry the slug, so two products on one Docker
+      # daemon never share a name.
+      - "traefik.http.routers.laravel-{{PRODUCT_SLUG}}.rule=Host(`{{PRODUCT_SLUG}}.test`) || Host(`localhost`)"
+      - "traefik.http.routers.laravel-{{PRODUCT_SLUG}}.entrypoints=web"
+      - "traefik.http.routers.laravel-{{PRODUCT_SLUG}}.service=laravel-{{PRODUCT_SLUG}}"
+      - "traefik.http.services.laravel-{{PRODUCT_SLUG}}.loadbalancer.server.port=8080"
+      - "traefik.http.services.laravel-{{PRODUCT_SLUG}}.loadbalancer.server.scheme=http"
 
   mailpit:
     image: axllent/mailpit
