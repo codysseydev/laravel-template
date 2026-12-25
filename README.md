@@ -69,7 +69,7 @@ python3 -m unittest discover -s tests
 
 These tests build sample repositories and inspect them, and test the import sorter. They do not need Docker.
 
-They need Node 22.18 or a later 22.x, or Node 24.2 or newer. `tests.test_kanon_compiled` compiles the two Kanon check files from the pinned commit. When `KANON_SKILLS_DIR` is unset or does not have that commit, the run fetches it once, shallow, into `template/.cache/codyssey-skills` (gitignored) and needs the network for that first run. With a checkout that has the commit, nothing is fetched. The Node 20 in Prerequisites is for products, not for these tests.
+They need Node 22.18 or a later 22.x, or Node 24.2 or newer. `tests.test_kanon_compiled` compiles the two Kanon check files from the pinned commit. When `KANON_SKILLS_DIR` is unset, the run fetches that commit once, shallow, into `template/.cache/codyssey-skills` (gitignored) and needs the network for that first run. When it is set, it must name a checkout that has the commit, and nothing is fetched. If the commit is missing there, the source comparison in `tests/test_rules_drift.py` fails. The Node 20 in Prerequisites is for products, not for these tests.
 
 The gate run builds four repositories. On three of them (namespaces that sort before and after Illuminate, Framework and Tests) it runs the whole recipe. The fourth has a breaking class per compiled Kanon rule, and the run asserts that PHPArkitect and PHPStan report each rule. It needs Docker:
 
@@ -98,7 +98,7 @@ python3 template/scripts/sync-rules.py --update --ref <sha> # move the pin to on
 
 `--update` without `--ref` pins the newest `main` when it fetches, but the `HEAD` of the checkout when `--skills` or `KANON_SKILLS_DIR` is given. Pin only a commit that is on `codyssey-skills` `main`, because products fetch the pin from there, and only a commit where `node kanon/kanon-compile/scripts/compile.mjs prove` passes in a checkout of `codyssey-skills`.
 
-To move the pin, run `--update` in a branch, review the diff of `.ai/rules/`, `.claude/skills/` and the manifest, and open a pull request. `--update` also deletes a skill file that left the set, unless it was edited, in which case it keeps the file and reports it.
+To move the pin, run `--update` in a branch, regenerate the two compiled check files (see [Compiled Kanon checks](#compiled-kanon-checks)), review the diff of those files, `.ai/rules/`, `.claude/skills/` and the manifest, and open a pull request. `--update` also deletes a skill file that left the set, unless it was edited, in which case it keeps the file and reports it.
 
 `--check` needs no network and no git: it compares every copy with the manifest, and reports a missing, changed or extra file inside the managed skill folders. A folder in `.claude/skills/` that the manifest does not name is the product's own and is never touched. With `--skills <dir>` or `KANON_SKILLS_DIR` pointing at a git checkout that has the pinned commit, `--check` also compares each copy with its source at the pin and the manifest with the stack set. With either set to a folder that does not have the pinned commit, `--check` fails instead of checking offline.
 
