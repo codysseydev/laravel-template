@@ -13,12 +13,15 @@ it as template/scripts/sync-rules.py) and in a generated product (scripts/sync-r
 
     python3 scripts/sync-rules.py                   restore the copies from the pinned commit
     python3 scripts/sync-rules.py --check           offline: copies match the manifest, no stray files
-    python3 scripts/sync-rules.py --update          move the pin to the newest main, rewrite copies and manifest;
-                                                    a file that left the skill set is deleted when it is unedited
+    python3 scripts/sync-rules.py --update          move the pin, rewrite copies and manifest: to the newest main
+                                                    when it fetches, to the HEAD of the checkout when --skills or
+                                                    KANON_SKILLS_DIR is given; a file that left the skill set is
+                                                    deleted when it is unedited
     python3 scripts/sync-rules.py --update --ref <rev>   move the pin to <rev> (over the network: a full sha or a branch)
 
-To add a rule copy, add its file, source and paths to the manifest, run --update and add a row
-to .ai/rules/index.md. Only the top-level folders the manifest names under `skills` are managed: --check
+Pin only a commit that is on main of the Kanon source repository, because a product fetches the pin from there.
+To add a rule copy, add its file, source and paths to the manifest, run --update --ref <the pinned sha>
+(so the pin does not move) and add a row to .ai/rules/index.md. Only the top-level folders the manifest names under `skills` are managed: --check
 reports a missing, changed or extra file in them, and every other folder in .claude/skills/ is the product's own.
 
 Files named local-*.md in .ai/rules/ belong to the product: --check ignores them and a sync
@@ -27,7 +30,8 @@ never touches them.
 Source of the references, first match wins:
     --skills <dir>, then the KANON_SKILLS_DIR environment variable (both: a git checkout of the
     Kanon source repository), then a shallow fetch into .cache/codyssey-skills (needs network).
-With a checkout, --check also compares every copy with its source at the pinned commit."""
+With a checkout, --check also compares every copy with its source at the pinned commit; a checkout
+without the pinned commit makes --check fail, it does not fall back to the offline check."""
 import argparse, hashlib, json, os, subprocess, sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -259,7 +263,10 @@ def run(args):
             problems += source_problems(repo, manifest=doc)
         if problems:
             return fail("\n".join(["Copies drifted. Run: python3 scripts/sync-rules.py", *problems]))
-        print(f"{counts(doc)} match {doc['source']['repository']} at {pin[:12]}.")
+        if given:
+            print(f"{counts(doc)} match {doc['source']['repository']} at {pin[:12]}.")
+        else:
+            print(f"{counts(doc)} match the manifest, pinned at {doc['source']['repository']} {pin[:12]}.")
         return 0
     if args.update:
         if not given:

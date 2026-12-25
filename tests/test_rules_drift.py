@@ -306,6 +306,27 @@ class SyncRulesTest(unittest.TestCase):
             self.assertEqual(1, sync_rules.main(["--skills", self.src]))
         self.assertIn("has the pinned commit " + "0" * 40, stderr.getvalue())
 
+    def run_check(self, *args):
+        doc = {"source": {"repository": "owner/source", "commit": "a" * 40},
+               "rules": [{"file": "a.md"}, {"file": "b.md"}], "skills": {"files": {"x/SKILL.md": "h"}}}
+        out = io.StringIO()
+        with mock.patch.object(sync_rules, "load_manifest", return_value=doc), \
+                mock.patch.object(sync_rules, "check", return_value=[]), \
+                mock.patch.object(sync_rules, "source_problems", return_value=[]), \
+                mock.patch.object(sync_rules, "has_commit", return_value=True), \
+                mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if k != "KANON_SKILLS_DIR"}, clear=True), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(0, sync_rules.main(["--check", *args]))
+        return out.getvalue().strip()
+
+    def test_offline_check_says_it_compared_with_the_manifest_only(self):
+        self.assertEqual("2 rule copies and 1 skill files match the manifest, pinned at owner/source " + "a" * 12 + ".",
+                         self.run_check())
+
+    def test_check_with_a_checkout_says_it_compared_with_the_source(self):
+        self.assertEqual("2 rule copies and 1 skill files match owner/source at " + "a" * 12 + ".",
+                         self.run_check("--skills", self.src))
+
     # skills
 
     def test_the_set_is_resolved_from_the_stack_set_file(self):

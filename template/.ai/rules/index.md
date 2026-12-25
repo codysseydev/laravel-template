@@ -6,7 +6,7 @@ The copies are pinned to one commit of the Kanon source repository. `scripts/rul
 
 - `python3 scripts/sync-rules.py --check` compares each rule copy and each file in the synced skill folders with the manifest and exits 1 on drift, a missing file or a file the manifest does not list. It needs no network and no git.
 - `python3 scripts/sync-rules.py` restores the copies from the pinned commit. It fetches that commit, so it needs network unless `.cache/` already has it or you give a checkout of the Kanon source repository with `--skills <dir>` or the `KANON_SKILLS_DIR` environment variable.
-- `python3 scripts/sync-rules.py --update` moves the pin to the newest main and rewrites the copies and the manifest. Add `--ref <sha>` (the full sha) to pick the commit. Review the diff and commit the manifest and the copies together.
+- `python3 scripts/sync-rules.py --update` moves the pin and rewrites the copies and the manifest: to the newest main when it fetches, to the `HEAD` of the checkout when `--skills` or `KANON_SKILLS_DIR` is given. Add `--ref <sha>` (the full sha) to pick the commit, and pin only a commit that is on main of the Kanon source repository, because products fetch it from there. Review the diff and commit the manifest and the copies together.
 
 | Applies to | Rule file | Governs |
 | --- | --- | --- |

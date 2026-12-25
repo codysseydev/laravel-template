@@ -8,6 +8,7 @@ EM_DASH = chr(0x2014)
 TOKEN_RE = re.compile(r"\{\{[A-Z][A-Z0-9_]*\}\}")
 SYNC_SOURCE_URL = "https://github.com/codysseydev/codyssey-skills"
 SYNC_CACHE_PATH = ".cache/codyssey-skills"
+SYNC_REPOSITORY = "codysseydev/codyssey-skills"
 
 spec = importlib.util.spec_from_file_location("new_repo", SCRIPT)
 new_repo = importlib.util.module_from_spec(spec)
@@ -143,7 +144,7 @@ class NewRepoTest(unittest.TestCase):
         self.build()
         pattern = re.compile(r"codyssey|statamic|lemon|zernio|cloudflare", re.I)
         manifest = json.loads(read(os.path.join(self.repo, "scripts", "rules-manifest.json")))
-        repository = manifest["source"]["repository"]
+        self.assertEqual(SYNC_REPOSITORY, manifest["source"]["repository"])
         # The rule copies in .ai/rules are verbatim copies of the public Kanon references, guarded by
         # tests/test_rules_drift.py, and their generated header names the source repo. The synced skill
         # folders are verbatim copies too. The manifest names the source repository once, by `repository`.
@@ -161,8 +162,8 @@ class NewRepoTest(unittest.TestCase):
             if path.endswith("composer.lock") or exempt(rel):
                 continue
             if rel in (os.path.join("scripts", "sync-rules.py"), os.path.join("scripts", "rules-manifest.json")):
-                # Narrow exemption: the public Kanon source URL, its cache path and the manifest's `repository` value.
-                text = text.replace(SYNC_SOURCE_URL, "").replace(SYNC_CACHE_PATH, "").replace(repository, "")
+                # Narrow exemption: the public Kanon source URL, its cache path and the public repository name.
+                text = text.replace(SYNC_SOURCE_URL, "").replace(SYNC_CACHE_PATH, "").replace(SYNC_REPOSITORY, "")
             self.assertIsNone(pattern.search(text), path)
         for private in (".env", "auth.json", "patches.lock.json"):
             self.assertFalse(os.path.exists(os.path.join(self.repo, private)), private)
