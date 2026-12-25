@@ -10,11 +10,12 @@ Usage: python3 scripts/compile-kanon-checks.py [--check] [--dir <folder>] [--ski
   --check     write nothing, exit 1 when a file is missing or differs from what the pin compiles to
   --dir       folder that holds the two files, default template/
   --skills    git checkout of the Kanon source repository; KANON_SKILLS_DIR works too. It is used only when it
-              has the pinned commit, otherwise the commit is fetched into template/.cache/codyssey-skills.
+              has the pinned commit, otherwise the script uses template/.cache/codyssey-skills and fetches the
+              commit into it when it is not there yet.
 
-Needs Node 22.18 or a later 22.x, or Node 24.2 or newer (the compiler uses import.meta.main, which 23.x, 24.0
-and 24.1 lack) and, unless a checkout has the pin, the network. Exit code 2 when those are missing. The compiler
-is run from a `git archive` of the pin in a temp folder, never from a working tree."""
+Needs git, Node 22.18 or a later 22.x, or Node 24.2 or newer (the compiler uses import.meta.main, which 23.x,
+24.0 and 24.1 lack) and, when neither a checkout nor the cache has the pin, the network. Exit code 2 when one of
+those is missing. The compiler is run from a `git archive` of the pin in a temp folder, never from a working tree."""
 import argparse, importlib.util, json, os, re, shutil, subprocess, sys, tempfile
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -60,7 +61,7 @@ def source_repo(sync, commit, given):
     if given and sync.has_commit(os.path.abspath(given), commit):
         return os.path.abspath(given)
     if given:
-        print(f"note: {given} does not have the pinned commit {commit[:12]}; fetching it instead", file=sys.stderr)
+        print(f"note: {given} does not have the pinned commit {commit[:12]}; using {sync.CACHE} instead", file=sys.stderr)
     if not sync.has_commit(sync.CACHE, commit) or not os.path.isdir(os.path.join(sync.CACHE, ".git")):
         try:
             sync.fetch(commit)
@@ -72,6 +73,8 @@ def source_repo(sync, commit, given):
 
 def run(check, directory, given):
     node = check_node()
+    if not shutil.which("git"):
+        raise Unavailable("git is not installed.")
     sync = load_sync()
     with open(MANIFEST, encoding="utf-8") as f:
         commit = json.load(f)["source"]["commit"]

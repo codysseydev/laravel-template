@@ -77,6 +77,14 @@ class KanonCompiledFilesTest(unittest.TestCase):
                             script.check_node()
                         self.assertIn("Node 22.18 or a later 22.x, or Node 24.2 or newer", str(raised.exception))
 
+    def test_missing_git_exits_2_with_one_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_node(tmp, "24.2.0")
+            run = subprocess.run([sys.executable, SCRIPT, "--check"], capture_output=True, text=True,
+                                 env={**os.environ, "PATH": tmp})
+        self.assertEqual(2, run.returncode, run.stdout + run.stderr)
+        self.assertEqual("error: git is not installed.\n", run.stderr)
+
     def test_phparkitect_php_requires_the_generated_rules(self):
         text = read(os.path.join(TEMPLATE, "phparkitect.php"))
         self.assertRegex(text, re.compile(r"^\s*\.\.\.require __DIR__\.'/kanon-phparkitect\.php',$", re.M))
