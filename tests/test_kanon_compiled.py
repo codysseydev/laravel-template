@@ -50,15 +50,15 @@ class KanonCompiledFilesTest(unittest.TestCase):
 
     def test_phparkitect_php_requires_the_generated_rules(self):
         text = read(os.path.join(TEMPLATE, "phparkitect.php"))
-        self.assertIn("...require __DIR__.'/kanon-phparkitect.php'", text)
+        self.assertRegex(text, re.compile(r"^\s*\.\.\.require __DIR__\.'/kanon-phparkitect\.php',$", re.M))
 
     def test_phpstan_neon_includes_the_extension_before_the_generated_items(self):
         text = read(os.path.join(TEMPLATE, "phpstan.neon"))
-        extension = text.find("vendor/spaze/phpstan-disallowed-calls/extension.neon")
+        extension = re.search(r"^\s*- vendor/spaze/phpstan-disallowed-calls/extension\.neon$", text, re.M)
         generated = re.search(r"^\s*- kanon-phpstan\.neon$", text, re.M)
-        self.assertGreater(extension, -1)
+        self.assertIsNotNone(extension)
         self.assertIsNotNone(generated)
-        self.assertLess(extension, generated.start())
+        self.assertLess(extension.start(), generated.start())
 
 
 if __name__ == "__main__":
