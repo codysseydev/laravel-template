@@ -1,10 +1,11 @@
 """Rule and skill copies: template/.ai/rules/ and the managed folders of template/.claude/skills/ must match
 template/scripts/rules-manifest.json and the pinned Kanon commit.
 
-Without network or a checkout the tests run `template/scripts/sync-rules.py --check`, which compares every
-copy with the manifest globs and sha256. With KANON_SKILLS_DIR set to a git checkout of codysseydev/codyssey-skills
-that has the pinned commit, one more test compares every copy with its source file at that commit and re-resolves
-the stack set. The unit tests build a fake source repository in a temp directory and need neither.
+`template/scripts/sync-rules.py --check` compares every copy with the manifest globs and sha256, offline. One more
+test compares every copy with its source file at the pinned commit and re-resolves the stack set. It reads the commit
+from KANON_SKILLS_DIR, a git checkout of codysseydev/codyssey-skills, or without it from a shallow fetch into
+template/.cache/codyssey-skills. It fails when the commit is missing and skips only when the source repository cannot
+be reached. The unit tests build a fake source repository in a temp directory and need no network.
     python3 -m unittest tests.test_rules_drift -v
     KANON_SKILLS_DIR=/path/to/codyssey-skills python3 -m unittest tests.test_rules_drift -v"""
 import contextlib, importlib.util, io, json, os, re, subprocess, sys, tempfile, unittest
@@ -29,6 +30,27 @@ def offline_env(**extra):
     env = {k: v for k, v in os.environ.items() if k != "KANON_SKILLS_DIR"}
     env.update(extra)
     return env
+
+
+def source_checkout(case, commit):
+    """A checkout that has the pinned commit: KANON_SKILLS_DIR when it is set, else the shallow-fetch cache of
+    sync-rules.py. Skips `case` only when the source repository cannot be reached; a missing commit fails it."""
+    given = os.environ.get("KANON_SKILLS_DIR")
+    if given:
+        if not sync_rules.has_commit(given, commit):
+            case.fail(f"{given} does not have the pinned commit {commit}. Fetch it there, or unset KANON_SKILLS_DIR.")
+        return os.path.abspath(given)
+    cache = sync_rules.CACHE
+    if not (os.path.isdir(os.path.join(cache, ".git")) and sync_rules.has_commit(cache, commit)):
+        try:
+            sync_rules.fetch(commit)
+        except subprocess.CalledProcessError as e:
+            reached = subprocess.run(["git", "ls-remote", sync_rules.SKILLS_URL, "HEAD"], capture_output=True).returncode == 0
+            if not reached:
+                case.skipTest(f"{sync_rules.SKILLS_URL} cannot be reached, so the copies were not compared with the source")
+            case.fail(f"cannot fetch the pinned commit {commit} from {sync_rules.SKILLS_URL}: "
+                      f"{e.stderr.decode('utf-8', 'replace').strip()}")
+    return cache
 
 
 class RulesDriftTest(unittest.TestCase):
@@ -70,13 +92,8 @@ class RulesDriftTest(unittest.TestCase):
                                  env=offline_env(PATH=empty))
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
 
-    @unittest.skipUnless(os.environ.get("KANON_SKILLS_DIR"),
-                         "KANON_SKILLS_DIR is not set: skipping the comparison with the source at the pinned commit")
     def test_copies_equal_the_source_at_the_pinned_commit(self):
-        repo = os.path.abspath(os.environ["KANON_SKILLS_DIR"])
-        commit = manifest()["source"]["commit"]
-        if not sync_rules.has_commit(repo, commit):
-            self.skipTest(f"{repo} does not have the pinned commit {commit}: fetch it there to run this test")
+        repo = source_checkout(self, manifest()["source"]["commit"])
         self.assertEqual([], sync_rules.source_problems(repo))
 
     def test_index_has_one_row_per_manifest_entry(self):
@@ -326,6 +343,37 @@ class SyncRulesTest(unittest.TestCase):
     def test_check_with_a_checkout_says_it_compared_with_the_source(self):
         self.assertEqual("2 rule copies and 1 skill files match owner/source at " + "a" * 12 + ".",
                          self.run_check("--skills", self.src))
+
+    # the source of the drift comparison
+
+    def outcome(self, commit, url=None, given=None):
+        """What source_checkout does, as text: a skip raised inside a test would skip that test instead of failing it."""
+        env = {k: v for k, v in os.environ.items() if k != "KANON_SKILLS_DIR"}
+        if given:
+            env["KANON_SKILLS_DIR"] = given
+        with mock.patch.object(sync_rules, "SKILLS_URL", url or self.src), \
+                mock.patch.object(sync_rules, "CACHE", os.path.join(self.tmp.name, "cache")), \
+                mock.patch.dict(os.environ, env, clear=True):
+            try:
+                return "found " + source_checkout(self, commit)
+            except unittest.SkipTest as e:
+                return f"skipped {e}"
+            except self.failureException as e:
+                return f"failed {e}"
+
+    def test_a_commit_the_source_does_not_have_fails(self):
+        self.assertRegex(self.outcome("0" * 40), "^failed .*" + "0" * 40)
+
+    def test_a_checkout_without_the_commit_fails(self):
+        self.assertRegex(self.outcome("0" * 40, given=self.src), "^failed .*" + "0" * 40)
+
+    def test_an_unreachable_source_skips(self):
+        self.assertRegex(self.outcome(self.first, url=os.path.join(self.tmp.name, "nowhere")), "^skipped .*cannot be reached")
+
+    def test_the_commit_is_fetched_when_no_checkout_is_given(self):
+        cache = os.path.join(self.tmp.name, "cache")
+        self.assertEqual("found " + cache, self.outcome(self.first))
+        self.assertTrue(sync_rules.has_commit(cache, self.first))
 
     # skills
 
