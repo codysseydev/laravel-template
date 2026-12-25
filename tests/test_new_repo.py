@@ -307,5 +307,54 @@ class NewRepoTest(unittest.TestCase):
         self.assertIn("'databaseMigrationsPath' => $absolute($migrations),", text)
 
 
+    def test_23_dev_stack_routes_localhost_and_this_products_host_only(self):
+        """The frontend calls the API at http://localhost:8000, so Traefik must match localhost as well as
+        <slug>.test. Router and service names carry the slug and the dev Traefik is limited to containers
+        carrying this product's label, so products sharing a Docker daemon do not collide."""
+        self.build()
+        compose = read(os.path.join(self.repo, "docker-compose.dev.yml"))
+        slug = "sample-product"
+        name = f"laravel-{slug}"
+        self.assertIn(f'"traefik.http.routers.{name}.rule=Host(`{slug}.test`) || Host(`localhost`)"', compose)
+        self.assertIn(f'"traefik.http.routers.{name}.service={name}"', compose)
+        self.assertIn(f'"traefik.http.services.{name}.loadbalancer.server.port=8080"', compose)
+        self.assertIn(f'"product.slug={slug}"', compose)
+        traefik_labels = re.findall(r'"traefik\.http\.(routers|services)\.([^.]+)\.', compose)
+        self.assertEqual({name}, {n for _, n in traefik_labels}, "every router and service name must carry the slug")
+        config = read(os.path.join(self.repo, ".infrastructure", "conf", "traefik", "dev", "traefik.yml"))
+        self.assertIn(f'    constraints: "Label(`product.slug`, `{slug}`)"\n', config)
+
+    def test_24_cors_config_and_frontend_url_are_generated(self):
+        self.build()
+        cors = read(os.path.join(self.repo, "config", "cors.php"))
+        for line in ("'paths' => ['api/*', 'sanctum/csrf-cookie'],",
+                     "'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],",
+                     "$frontendUrl = trim((string) env('FRONTEND_URL'));",
+                     "'allowed_origins' => $frontendUrl === '' ? [] : [$frontendUrl],",
+
+                     "'allowed_origins_patterns' => [],",
+                     "'allowed_headers' => ['Accept', 'Content-Type', 'X-Requested-With', 'X-XSRF-TOKEN'],",
+                     "'exposed_headers' => [],",
+                     "'max_age' => 600,",
+                     "'supports_credentials' => true,"):
+            self.assertIn(line, cors)
+        # Config files load before the exception handler exists, so a throw there renders as an empty 500.
+        self.assertNotIn("throw new", cors)
+        provider = read(os.path.join(self.repo, "Framework", "Cors", "CorsServiceProvider.php"))
+        self.assertIn("throw new InvalidArgumentException(sprintf(", provider)
+        self.assertIn('FRONTEND_URL must be one exact origin such as "http://localhost:3000"', provider)
+        self.assertIn("(?::[0-9]{1,5})?$#i'", provider)
+        providers = read(os.path.join(self.repo, "bootstrap", "providers.php"))
+        self.assertIn("    CorsServiceProvider::class,\n", providers)
+        self.assertIn("use Framework\\Cors\\CorsServiceProvider;", providers)
+        env = dict(re.findall(r"^([A-Z_]+)=(\S*)\s*$", read(os.path.join(self.repo, ".env.example")), re.M))
+        self.assertEqual("http://localhost:3000", env["FRONTEND_URL"])
+        phpunit = read(os.path.join(self.repo, "phpunit.xml"))
+        self.assertIn('<env name="FRONTEND_URL" value="http://localhost:3999"/>', phpunit)
+        for test in ("CorsTest.php", "CorsServiceProviderTest.php"):
+            self.assertTrue(os.path.isfile(os.path.join(self.repo, "Framework", "Cors", "Tests", test)), test)
+        self.assertIn("FRONTEND_URL", read(os.path.join(REPO, "README.md")))
+
+
 if __name__ == "__main__":
     unittest.main()

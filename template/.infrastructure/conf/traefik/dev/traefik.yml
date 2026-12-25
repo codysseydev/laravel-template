@@ -1,6 +1,9 @@
 providers:
   docker:
     exposedByDefault: false
+    # Only containers labelled with this product's slug, so a Traefik on a shared
+    # Docker daemon never registers another product's router.
+    constraints: "Label(`product.slug`, `{{PRODUCT_SLUG}}`)"
 
 entryPoints:
   web:
