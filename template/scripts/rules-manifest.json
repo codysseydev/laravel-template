@@ -1,4 +1,8 @@
 {
+  "source": {
+    "repository": "codysseydev/codyssey-skills",
+    "commit": "9c62d6e6a7c9afeeb593d893806fbb3b9476764f"
+  },
   "rules": [
     {
       "file": "architecture.md",
@@ -6,21 +10,24 @@
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
-      ]
+      ],
+      "sha256": "1bcc48b049daeaee0fa4739806e218c789d67836c9521c832341829e79177057"
     },
     {
       "file": "authorization.md",
       "source": "kanon/laravel-kanon/references/authorization.md",
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**"
-      ]
+      ],
+      "sha256": "0cb9c03866fe242b099230e963711c6669fffdf82bd63a799ad8ad59ec5c1e8b"
     },
     {
       "file": "filament.md",
       "source": "kanon/laravel-kanon/references/filament.md",
       "paths": [
         "AdminPanel/**"
-      ]
+      ],
+      "sha256": "e90f80141876d678cc96a1c1cc3a8b47ab94e79eb42bc9538f6fd524dcc395c7"
     },
     {
       "file": "http-api.md",
@@ -31,7 +38,8 @@
         "{{PRODUCT_NAMESPACE}}/**/*Controller.php",
         "{{PRODUCT_NAMESPACE}}/**/*Request.php",
         "{{PRODUCT_NAMESPACE}}/**/*Resource.php"
-      ]
+      ],
+      "sha256": "483d3b4b0a9b56a0065a88ea8a9d7bc25413936cf6e2a52d6a2ca3484d772bb4"
     },
     {
       "file": "integrations.md",
@@ -39,7 +47,8 @@
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
-      ]
+      ],
+      "sha256": "cedabf84a6495b8c4b6d34c0b9a1d4e5e2c3975ddc182c3764664333b87fb1db"
     },
     {
       "file": "isolation.md",
@@ -48,7 +57,8 @@
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**",
         "tests/Architecture/**"
-      ]
+      ],
+      "sha256": "9b79918891778c378577fddb868961a525b0d0f4964d06aec168ee56ff43f33e"
     },
     {
       "file": "models-domain.md",
@@ -56,7 +66,8 @@
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
-      ]
+      ],
+      "sha256": "34cbb15374abe0d79140a82a9dffee6e994a0705690783e352aee64e95daeba0"
     },
     {
       "file": "orchestration-di.md",
@@ -64,7 +75,8 @@
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
-      ]
+      ],
+      "sha256": "f2590060ca35c15a5ae7540f06b401123bf564691eee3afc421218e6862aa184"
     },
     {
       "file": "performance.md",
@@ -72,7 +84,8 @@
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
-      ]
+      ],
+      "sha256": "5951d6b494af5aaac7d2b253fcaecf1dea4a51356e763c2310643d2269e4b670"
     },
     {
       "file": "persistence.md",
@@ -84,7 +97,8 @@
         "{{PRODUCT_NAMESPACE}}/**/*ServiceProvider.php",
         "{{PRODUCT_NAMESPACE}}/**/Migrations/**",
         "{{PRODUCT_NAMESPACE}}/**/*Factory.php"
-      ]
+      ],
+      "sha256": "3c823fd8d7a7e99ae0f0828b9df8343880cbe7f398b597d6f712863143bc7866"
     },
     {
       "file": "php-core.md",
@@ -93,14 +107,16 @@
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**",
         "tools/**"
-      ]
+      ],
+      "sha256": "dc91a44cf9fd3b61d348d805a03aaac8f0d36880200ad764310dd030ed6c6a2a"
     },
     {
       "file": "reliability.md",
       "source": "kanon/php-kanon/references/reliability.md",
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**"
-      ]
+      ],
+      "sha256": "0be2d2372acd691bd1a88eb456b3a7323fde9053dec96ccec64fcc381a0563a0"
     },
     {
       "file": "testing.md",
@@ -109,7 +125,36 @@
         "**/Tests/**",
         "tests/**",
         "database/**"
-      ]
+      ],
+      "sha256": "6ec7ef85d6f590d735763a16f4c6f3a42962a5d8bfd79f1742882eb2e783fcf8"
     }
-  ]
+  ],
+  "skills": {
+    "stack": "laravel",
+    "files": {
+      "core-kanon/SKILL.md": "1962db3abacf3b808a85b254c83c669ee763567dbe31e77370836aa6b670d644",
+      "core-kanon/references/core.md": "1598eb75add0bec3e423df24b86309147397ac3571ace526dc6c34c7111fc482",
+      "kanon-pr-audit/SKILL.md": "df52ea0d47905439bc97053365c32e369b70acfbd7fb040a6d80de5f3470c8d3",
+      "kanon-pr-audit/references/auditor-contract.md": "7bebeb991f86d6975b660e6856ec5c87e140b31f9eee7b343678478fa186d982",
+      "kanon-pr-audit/references/fan-out.md": "a330087b27b8f7c25edcd5fc4a16a3d4a8acbaacf0d677c15c56a843e12cf999",
+      "kanon-pr-audit/references/findings.schema.json": "8da8b45db1294c2a4840bc71c7611f288180ff4dafda6a4300e0cb8987c054d2",
+      "kanon-pr-audit/scripts/findings.mjs": "9c8dadefec5f9db9f16608863d41cecc91dc001ce0696890ac0b0dd2f7fe7214",
+      "laravel-kanon/SKILL.md": "519e89aa1618b20d4cfd6b49dadadcd59d48dba5cccc871a933b0c8d54c03563",
+      "laravel-kanon/references/architecture.md": "1bcc48b049daeaee0fa4739806e218c789d67836c9521c832341829e79177057",
+      "laravel-kanon/references/authorization.md": "0cb9c03866fe242b099230e963711c6669fffdf82bd63a799ad8ad59ec5c1e8b",
+      "laravel-kanon/references/filament.md": "e90f80141876d678cc96a1c1cc3a8b47ab94e79eb42bc9538f6fd524dcc395c7",
+      "laravel-kanon/references/http-api.md": "483d3b4b0a9b56a0065a88ea8a9d7bc25413936cf6e2a52d6a2ca3484d772bb4",
+      "laravel-kanon/references/integrations.md": "cedabf84a6495b8c4b6d34c0b9a1d4e5e2c3975ddc182c3764664333b87fb1db",
+      "laravel-kanon/references/isolation.md": "9b79918891778c378577fddb868961a525b0d0f4964d06aec168ee56ff43f33e",
+      "laravel-kanon/references/models-domain.md": "34cbb15374abe0d79140a82a9dffee6e994a0705690783e352aee64e95daeba0",
+      "laravel-kanon/references/orchestration-di.md": "f2590060ca35c15a5ae7540f06b401123bf564691eee3afc421218e6862aa184",
+      "laravel-kanon/references/performance.md": "5951d6b494af5aaac7d2b253fcaecf1dea4a51356e763c2310643d2269e4b670",
+      "laravel-kanon/references/persistence.md": "3c823fd8d7a7e99ae0f0828b9df8343880cbe7f398b597d6f712863143bc7866",
+      "laravel-kanon/references/testing.md": "6ec7ef85d6f590d735763a16f4c6f3a42962a5d8bfd79f1742882eb2e783fcf8",
+      "php-kanon/SKILL.md": "b487392ad22ab3c0762571e9fd5553399878c87daa91853d48126b0106e994eb",
+      "php-kanon/references/domain-correctness.md": "963188f29655ea6500b9e075f21fe1875ed00cb2ea96e6e9d58e157232e6bef4",
+      "php-kanon/references/php-core.md": "dc91a44cf9fd3b61d348d805a03aaac8f0d36880200ad764310dd030ed6c6a2a",
+      "php-kanon/references/reliability.md": "0be2d2372acd691bd1a88eb456b3a7323fde9053dec96ccec64fcc381a0563a0"
+    }
+  }
 }
