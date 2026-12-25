@@ -107,6 +107,7 @@ class KanonCompiledFilesTest(unittest.TestCase):
     def test_a_compiler_that_does_not_finish_exits_2(self):
         cases = {"killed": "kill -9 $$",
                  "crashed": "echo 'Error: Cannot find module' >&2; exit 1",
+                 "crashed after it printed": "echo current; exit 3",
                  "usage error after a file that differs": 'if [ "$2" = phparkitect ]; then echo differs; exit 1; fi; exit 2'}
         for name, compiler in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
