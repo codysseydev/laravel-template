@@ -40,8 +40,17 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 - `Health/GetStatus`: the sample slice. A query, its handler wired with `Bus::map`, a controller, a resource and a feature test that needs MySQL.
 - `.factory/recipe.yml`: setup, checks and teardown. Checks run in Docker with a dedicated Compose file (php, mysql and redis) and project name, publish no host ports and do not touch a running dev stack.
 - Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five.
-- Dev stack: `docker-compose.yml` plus `docker-compose.dev.yml` (Traefik, PHP, MySQL 8.4, Redis, Mailpit, queue, scheduler), started with `spin up`.
+- Dev stack: `docker-compose.yml` plus `docker-compose.dev.yml` (Traefik, PHP, MySQL 8.4, Redis, Mailpit, queue, scheduler), started with `spin up`. See [Local development with a frontend](#local-development-with-a-frontend).
+- CORS: `config/cors.php` allows the one origin in `FRONTEND_URL` with credentials, so a browser frontend can call `/api`. A bad value stops the app at boot; an empty one allows nothing.
 - GitHub Actions for the five gates.
+
+## Local development with a frontend
+
+- Run the frontend on `http://localhost:3000` and the API on `http://localhost:8000`. Both sit on the site `localhost` (cookies ignore the port), so `SameSite=Lax` cookies are sent and a host-only `XSRF-TOKEN` cookie is readable by the frontend's JavaScript. The template sets no session or CSRF cookie today and does not ship Sanctum; this pairing is what cookie auth needs once a product adds it.
+- `config/cors.php` allows one origin with credentials: `FRONTEND_URL`, `http://localhost:3000` in `.env.example`. Set it to the frontend's exact origin: one `http(s)://host[:port]`, no path, no trailing slash, no list, never `*`. A value that is not one origin stops the app at boot, in `Framework\Cors\CorsServiceProvider`, with an error that names `FRONTEND_URL`: the response is a 500 (the message shows with `APP_DEBUG=true` and is in `storage/logs/laravel.log`), and `artisan` commands stop too, so fix the value first. When it is empty or unset, no cross-origin caller is allowed and nothing fails.
+- Open the browser at `localhost`, not `127.0.0.1`. `127.0.0.1` is another origin and does not match `FRONTEND_URL`.
+- Traefik sends `<slug>.test` and `localhost` to the app. The router and service are named `laravel-<slug>`, and the Traefik in the dev stack reads only containers labelled `product.slug=<slug>` (`providers.docker.constraints` in `.infrastructure/conf/traefik/dev/traefik.yml`).
+- A second product, or any Traefik without such a constraint, on the same Docker daemon registers this product's router as well. Slug-unique names avoid a name clash, but the ``Host(`localhost`)`` rule is still claimed by whichever unconstrained Traefik sees it. Host port 8000 is published by one stack at a time, so stop the other stack first.
 
 ## Test the template
 

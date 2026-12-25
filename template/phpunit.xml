@@ -36,6 +36,8 @@
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="mysql"/>
         <env name="DB_DATABASE" value="testing"/>
+        <!-- Differs from .env.example, so the CORS tests prove the variable reaches config/cors.php. -->
+        <env name="FRONTEND_URL" value="http://localhost:3999"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
