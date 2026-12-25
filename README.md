@@ -119,7 +119,7 @@ It needs Node 22.18 or a later 22.x, or Node 24.2 or newer, and runs the compile
 
 To move the pin: run `sync-rules.py --update`, then `python3 scripts/compile-kanon-checks.py`, then `python3 -m unittest tests.test_kanon_compiled`, and commit the regenerated files with the new manifest.
 
-A generated product that moves its own pin with `scripts/sync-rules.py --update` does not regenerate these two files, because the product has no `compile-kanon-checks.py` and no Node requirement for it. To regenerate them there, run `python3 scripts/compile-kanon-checks.py` from a checkout of this template at the same pin and copy the two files over.
+A generated product that moves its own pin with `scripts/sync-rules.py --update` does not regenerate these two files, because the product has no `compile-kanon-checks.py` and no Node requirement for it. To regenerate them there, set `source.commit` in `template/scripts/rules-manifest.json` of a checkout of this template to the product's pin, run `python3 scripts/compile-kanon-checks.py` in it and copy the two files over.
 
 `LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates` also builds one product with a breaking class per rule and asserts that PHPArkitect and PHPStan name each rule against its class.
 
