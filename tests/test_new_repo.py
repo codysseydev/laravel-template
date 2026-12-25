@@ -280,6 +280,15 @@ class NewRepoTest(unittest.TestCase):
         return subprocess.run([sys.executable, os.path.join("scripts", "sync-rules.py"), *args],
                               cwd=self.repo, capture_output=True, text=True, env=env)
 
+    def test_16b_claude_rules_is_a_symlink_to_the_ai_rules(self):
+        self.build(())
+        link = os.path.join(self.repo, ".claude", "rules")
+        self.assertTrue(os.path.islink(link), ".claude/rules is not a symlink")
+        self.assertEqual("../.ai/rules", os.readlink(link))
+        self.assertTrue(os.path.isfile(os.path.join(link, "index.md")), "the link does not resolve to the rule files")
+        tree = subprocess.run(["git", "ls-tree", "HEAD", ".claude/rules"], cwd=self.repo, capture_output=True, text=True)
+        self.assertTrue(tree.stdout.startswith("120000 "), tree.stdout)
+
     def test_17_product_ships_sync_script_and_manifest(self):
         self.build()
         self.assertTrue(os.path.isfile(os.path.join(self.repo, "scripts", "sync-rules.py")))
