@@ -285,8 +285,13 @@ class NewRepoTest(unittest.TestCase):
         link = os.path.join(self.repo, ".claude", "rules")
         self.assertTrue(os.path.islink(link), ".claude/rules is not a symlink")
         self.assertEqual("../.ai/rules", os.readlink(link))
-        self.assertTrue(os.path.isfile(os.path.join(link, "index.md")), "the link does not resolve to the rule files")
-        tree = subprocess.run(["git", "ls-tree", "HEAD", ".claude/rules"], cwd=self.repo, capture_output=True, text=True)
+        self.assertTrue(os.path.isdir(link), "the link does not resolve to a folder")
+        rule_files = [r["file"] for r in json.loads(read(os.path.join(self.repo, "scripts", "rules-manifest.json")))["rules"]]
+        for name in ["index.md", *rule_files]:
+            self.assertTrue(os.path.isfile(os.path.join(link, name)), f"the link does not resolve to {name}")
+        first = subprocess.run(["git", "rev-list", "--max-parents=0", "HEAD"], cwd=self.repo, capture_output=True, text=True).stdout.split()
+        self.assertEqual(1, len(first), first)
+        tree = subprocess.run(["git", "ls-tree", first[0], ".claude/rules"], cwd=self.repo, capture_output=True, text=True)
         self.assertTrue(tree.stdout.startswith("120000 "), tree.stdout)
 
     def test_17_product_ships_sync_script_and_manifest(self):
