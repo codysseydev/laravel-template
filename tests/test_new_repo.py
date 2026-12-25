@@ -1,5 +1,5 @@
 """Dry run: build sample repositories from the template and inspect them. No Docker needed."""
-import importlib.util, json, os, re, subprocess, sys, tempfile, unittest
+import importlib.util, json, os, re, shutil, subprocess, sys, tempfile, unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "new-repo.py")
@@ -8,6 +8,7 @@ EM_DASH = chr(0x2014)
 TOKEN_RE = re.compile(r"\{\{[A-Z][A-Z0-9_]*\}\}")
 SYNC_SOURCE_URL = "https://github.com/codysseydev/codyssey-skills"
 SYNC_CACHE_PATH = ".cache/codyssey-skills"
+SYNC_REPOSITORY = "codysseydev/codyssey-skills"
 
 spec = importlib.util.spec_from_file_location("new_repo", SCRIPT)
 new_repo = importlib.util.module_from_spec(spec)
@@ -135,23 +136,34 @@ class NewRepoTest(unittest.TestCase):
         self.assertIsNotNone(started, "recipe must start services with up -d --wait")
         self.assertEqual(set(started.group(1).split()), services - {"php"})
 
+    def managed_skill_folders(self):
+        files = json.loads(read(os.path.join(self.repo, "scripts", "rules-manifest.json")))["skills"]["files"]
+        return {name.split("/")[0] for name in files}
+
     def test_8_no_private_leftovers(self):
         self.build()
         pattern = re.compile(r"codyssey|statamic|lemon|zernio|cloudflare", re.I)
+        manifest = json.loads(read(os.path.join(self.repo, "scripts", "rules-manifest.json")))
+        self.assertEqual(SYNC_REPOSITORY, manifest["source"]["repository"])
         # The rule copies in .ai/rules are verbatim copies of the public Kanon references, guarded by
-        # tests/test_rules_drift.py, and their generated header names the source repo.
-        skip = {".ai"}
+        # tests/test_rules_drift.py, and their generated header names the source repo. The synced skill
+        # folders are verbatim copies too. The manifest names the source repository once, by `repository`.
+        managed = {os.path.join(".claude", "skills", name) for name in self.managed_skill_folders()}
+
+        def exempt(rel):
+            return rel.split(os.sep)[0] == ".ai" or any(rel == m or rel.startswith(m + os.sep) for m in managed)
+
         for path in all_paths(self.repo):
-            if os.path.relpath(path, self.repo).split(os.sep)[0] in skip:
-                continue
-            self.assertIsNone(pattern.search(os.path.relpath(path, self.repo)), path)
+            rel = os.path.relpath(path, self.repo)
+            if not exempt(rel):
+                self.assertIsNone(pattern.search(rel), path)
         for path, text in file_texts(self.repo):
             rel = os.path.relpath(path, self.repo)
-            if path.endswith("composer.lock") or rel.split(os.sep)[0] in skip:
+            if path.endswith("composer.lock") or exempt(rel):
                 continue
-            if rel == os.path.join("scripts", "sync-rules.py"):
-                # Narrow exemption: the public Kanon source URL and its cache path, nothing else.
-                text = text.replace(SYNC_SOURCE_URL, "").replace(SYNC_CACHE_PATH, "")
+            if rel in (os.path.join("scripts", "sync-rules.py"), os.path.join("scripts", "rules-manifest.json")):
+                # Narrow exemption: the public Kanon source URL, its cache path and the public repository name.
+                text = text.replace(SYNC_SOURCE_URL, "").replace(SYNC_CACHE_PATH, "").replace(SYNC_REPOSITORY, "")
             self.assertIsNone(pattern.search(text), path)
         for private in (".env", "auth.json", "patches.lock.json"):
             self.assertFalse(os.path.exists(os.path.join(self.repo, private)), private)
@@ -229,53 +241,149 @@ class NewRepoTest(unittest.TestCase):
             self.assertNotIn("--testsuite", line)
             self.assertNotIn("--filter", line)
 
-    def fake_skills(self):
-        """Build a skills dir from the product's own rule copies: frontmatter stripped, body at the manifest source."""
-        manifest = json.loads(read(os.path.join(self.repo, "scripts", "rules-manifest.json")))["rules"]
-        fake = os.path.join(self.tmp.name, "fake-skills")
-        for rule in manifest:
+    def fake_source(self):
+        """A git repository holding every copy at its source path and a stack-set file for the product's stack.
+        The product's manifest is repointed at its commit, so the script accepts it as the pinned checkout."""
+        manifest_path = os.path.join(self.repo, "scripts", "rules-manifest.json")
+        doc = json.loads(read(manifest_path))
+        fake = os.path.join(self.tmp.name, "fake-source")
+        files = {}
+        for rule in doc["rules"]:
             text = read(os.path.join(self.repo, ".ai", "rules", rule["file"]))
             m = re.match(r"---\npaths:\n(?:  - \"[^\n]*\"\n)+---\n\n", text)
             self.assertIsNotNone(m, rule["file"])
-            dest = os.path.join(fake, rule["source"])
+            files[rule["source"]] = text[m.end():]
+        for name in doc["skills"]["files"]:
+            files["kanon/" + name] = read(os.path.join(self.repo, ".claude", "skills", name))
+        folders = sorted({name.split("/")[0] for name in doc["skills"]["files"]})
+        files["playbooks/scripts/stack-sets.json"] = json.dumps(
+            {"stacks": {doc["skills"]["stack"]: {"skills": folders}}})
+        for name, text in files.items():
+            dest = os.path.join(fake, name)
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with open(dest, "w", encoding="utf-8", newline="") as f:
-                f.write(text[m.end():])
+                f.write(text)
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run([*git, "init", "--quiet"], cwd=fake, check=True)
+        subprocess.run([*git, "add", "-A"], cwd=fake, check=True)
+        subprocess.run([*git, "commit", "--quiet", "-m", "pin"], cwd=fake, check=True)
+        doc["source"]["commit"] = subprocess.run([*git, "rev-parse", "HEAD"], cwd=fake, check=True,
+                                                 capture_output=True, text=True).stdout.strip()
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(doc, f, indent=2)
         return fake
 
-    def run_sync(self, fake, *flags):
-        return subprocess.run([sys.executable, os.path.join("scripts", "sync-rules.py"), *flags, "--skills", fake],
-                              cwd=self.repo, capture_output=True, text=True)
+    def run_sync(self, *flags, fake=None, path=None):
+        env = {k: v for k, v in os.environ.items() if k != "KANON_SKILLS_DIR"}
+        if path is not None:
+            env["PATH"] = path
+        args = [*flags, "--skills", fake] if fake else list(flags)
+        return subprocess.run([sys.executable, os.path.join("scripts", "sync-rules.py"), *args],
+                              cwd=self.repo, capture_output=True, text=True, env=env)
+
+    def test_16b_claude_rules_is_a_symlink_to_the_ai_rules(self):
+        self.build(())
+        link = os.path.join(self.repo, ".claude", "rules")
+        self.assertTrue(os.path.islink(link), ".claude/rules is not a symlink")
+        self.assertEqual("../.ai/rules", os.readlink(link))
+        self.assertTrue(os.path.isdir(link), "the link does not resolve to a folder")
+        rule_files = [r["file"] for r in json.loads(read(os.path.join(self.repo, "scripts", "rules-manifest.json")))["rules"]]
+        for name in ["index.md", *rule_files]:
+            self.assertTrue(os.path.isfile(os.path.join(link, name)), f"the link does not resolve to {name}")
+        first = subprocess.run(["git", "rev-list", "--max-parents=0", "HEAD"], cwd=self.repo, capture_output=True, text=True).stdout.split()
+        self.assertEqual(1, len(first), first)
+        tree = subprocess.run(["git", "ls-tree", first[0], ".claude/rules"], cwd=self.repo, capture_output=True, text=True)
+        self.assertTrue(tree.stdout.startswith("120000 "), tree.stdout)
 
     def test_17_product_ships_sync_script_and_manifest(self):
         self.build()
         self.assertTrue(os.path.isfile(os.path.join(self.repo, "scripts", "sync-rules.py")))
         manifest = read(os.path.join(self.repo, "scripts", "rules-manifest.json"))
         self.assertNotIn("{{", manifest)
-        self.assertEqual("Sample" + "Product", json.loads(manifest)["rules"][0]["paths"][0].split("/")[0])
+        doc = json.loads(manifest)
+        self.assertEqual("Sample" + "Product", doc["rules"][0]["paths"][0].split("/")[0])
+        self.assertRegex(doc["source"]["commit"], r"^[0-9a-f]{40}$")
+        self.assertEqual("laravel", doc["skills"]["stack"])
 
-    def test_18_shipped_sync_script_checks_clean_in_a_product(self):
+    def test_17b_product_ships_the_kanon_skills_and_kanon_yml(self):
         self.build()
-        run = self.run_sync(self.fake_skills(), "--check")
+        skills = os.path.join(self.repo, ".claude", "skills")
+        for rel in ("laravel-kanon/SKILL.md", "kanon-pr-audit/scripts/findings.mjs", "core-kanon/SKILL.md",
+                    "php-kanon/SKILL.md", "preflight/SKILL.md"):
+            self.assertTrue(os.path.isfile(os.path.join(skills, rel)), rel)
+        self.assertFalse(os.path.exists(os.path.join(skills, "standards-discovery")))
+        self.assertFalse(os.path.exists(os.path.join(skills, "laravel-kanon-audit")))
+        self.assertEqual({"core-kanon", "kanon-pr-audit", "laravel-kanon", "php-kanon"}, self.managed_skill_folders())
+        self.assertRegex(read(os.path.join(self.repo, ".ai", "kanon.yml")), r"(?m)^mode: canon-first$")
+        self.assertNotIn("overlay:", read(os.path.join(self.repo, ".ai", "kanon.yml")))
+
+    def test_18_shipped_sync_script_checks_clean_in_a_product_offline(self):
+        self.build()
+        with tempfile.TemporaryDirectory() as empty:
+            run = self.run_sync("--check", path=empty)
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
+
+    def test_18b_shipped_sync_script_checks_clean_against_a_checkout(self):
+        self.build()
+        run = self.run_sync("--check", fake=self.fake_source())
+        self.assertEqual(0, run.returncode, run.stdout + run.stderr)
+
+    def test_18c_check_names_a_changed_skill_file(self):
+        self.build()
+        target = os.path.join(self.repo, ".claude", "skills", "laravel-kanon", "SKILL.md")
+        with open(target, "a", encoding="utf-8") as f:
+            f.write("edited\n")
+        run = self.run_sync("--check")
+        self.assertEqual(1, run.returncode)
+        self.assertIn("laravel-kanon/SKILL.md", run.stderr)
 
     def test_19_local_rule_survives_sync_in_a_product(self):
         self.build()
-        fake = self.fake_skills()
+        fake = self.fake_source()
         rules = os.path.join(self.repo, ".ai", "rules")
         local = os.path.join(rules, "local-foo.md")
         with open(local, "w", encoding="utf-8", newline="") as f:
             f.write("# Local\n\nProduct decision.\n")
-        before = read(local)
+        own = os.path.join(self.repo, ".claude", "skills", "own-skill", "SKILL.md")
+        os.makedirs(os.path.dirname(own))
+        with open(own, "w", encoding="utf-8", newline="") as f:
+            f.write("# Mine\n")
+        before = read(local), read(own)
         with open(os.path.join(rules, "architecture.md"), "a", encoding="utf-8") as f:
             f.write("edited\n")
-        self.assertEqual(1, self.run_sync(fake, "--check").returncode)
-        run = self.run_sync(fake)
+        os.remove(os.path.join(self.repo, ".claude", "skills", "php-kanon", "SKILL.md"))
+        self.assertEqual(1, self.run_sync("--check", fake=fake).returncode)
+        run = self.run_sync(fake=fake)
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
-        self.assertEqual(before, read(local))
+        self.assertEqual(before, (read(local), read(own)))
         self.assertNotIn("edited", read(os.path.join(rules, "architecture.md")))
-        run = self.run_sync(fake, "--check")
+        self.assertTrue(os.path.isfile(os.path.join(self.repo, ".claude", "skills", "php-kanon", "SKILL.md")))
+        run = self.run_sync("--check", fake=fake)
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not on the PATH")
+    def test_19b_kanon_pr_audit_accepts_the_product_files(self):
+        self.build()
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+               "-c", "maintenance.auto=false", "-c", "gc.auto=0"]
+        for args in (["init", "--quiet"], ["add", "-A"], ["commit", "--quiet", "-m", "base"]):
+            subprocess.run([*git, *args], cwd=self.repo, check=True, capture_output=True)
+        head = subprocess.run([*git, "rev-parse", "HEAD"], cwd=self.repo, check=True, capture_output=True,
+                              text=True).stdout.strip()
+        empty = os.path.join(self.tmp.name, "auditor.jsonl")
+        out_json, out_report = os.path.join(self.tmp.name, "findings.json"), os.path.join(self.tmp.name, "report.md")
+        open(empty, "w").close()
+        skills = os.path.join(".claude", "skills")
+        run = subprocess.run(
+            ["node", os.path.join(skills, "kanon-pr-audit", "scripts", "findings.mjs"), "--framework", "laravel",
+             *[a for name in ("core-kanon", "php-kanon", "laravel-kanon")
+               for a in ("--references", os.path.join(skills, name, "references"))],
+             "--kanon-yml", os.path.join(".ai", "kanon.yml"), "--families", "none",
+             "--base", head, "--head", head, "--repo", ".", "--input", empty,
+             "--out-json", out_json, "--out-report", out_report],
+            cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual(0, run.returncode, run.stdout + run.stderr)
+        self.assertEqual("canon-first", json.loads(read(out_json))["run"]["mode"])
 
     def test_20_cache_dirs_never_reach_a_product(self):
         # Uses a temp copy of the template tree, so the real template is never touched.

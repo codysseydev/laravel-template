@@ -1,0 +1,32 @@
+<!-- Generated from kanon/catalog/authorization.json in codysseydev/codyssey-skills by "node kanon/scripts/catalog.mjs generate". Do not edit by hand. -->
+
+# Authorization & Resource Ownership
+
+Applies to: owned-resource handlers, capability-gated routes, guards, Form Request `authorize()`. Authorization failures are critical; every MUST here is a security rule.
+
+## Authorization comes from the principal
+
+- `AUTH-001` Authorization **MUST** derive from the authenticated principal, never from request input. A handler that trusts a `user_id`, `team_id`, or `role` from the request body is broken.
+- `AUTH-002` Every endpoint touching owned data **MUST** scope its lookup by the actor (IDOR protection: stopping one user from reading another's record by changing an id). "Fetch by id, then check" is not scoping; the gate lives in the lookup itself.
+
+## Ownership gates live in model lookups
+
+- `AUTH-003` An owned-resource handler **MUST** resolve actor plus resource through a model method that asserts membership/ownership and throws: `Team::findByIdForMemberOrFail($teamId, $userId)` for reads, `findByIdForAdminOrFail(...)` or an `*AsAdmin(...)` write method for privileged writes. Never `find()` plus a manual check in the handler.
+- `AUTH-008` The ownership gate **MUST** run before any state check, so a non-owner learns nothing about the resource's state.
+- `AUTH-009` An ownership comparison **MUST** be strict (`!==`) on integer-cast id columns, never loose `==`.
+- `AUTH-004` The gate **MUST** throw a domain exception that renders itself as 403. Controllers **MUST NOT** build 403 responses inline.
+
+## Authentication vs authorization split
+
+- Authentication is route middleware (`auth:sanctum`, `verified`). Authorization is the domain gate above. A Form Request `authorize()` returning `true` is correct under this split; **do not** move ownership checks into Form Requests.
+- `AUTH-005` Every Form Request still **MUST** define `authorize()` explicitly (even when it returns `true`) alongside `rules()`.
+
+## Capabilities and guards
+
+- `AUTH-006` Capability-gated endpoints **MUST** use ability middleware with a typed constant (`'abilities:'.PublishingAbility::NAME`), never a string literal. A Gate ability checked in a Form Request's `authorize()` **MUST** also be named by a typed constant (`$this->user()->can(FrontDeskAbility::CHECK_IN)`), never a string literal.
+- `AUTH-007` Separate application surfaces **MUST** use separate guards; an admin panel authenticates through its own guard plus an access check (`canAccessPanel()`-style), never the customer app's guard or role enums (see `isolation.md`).
+
+## What is NOT a violation
+
+- `authorize(): true` on a Form Request (the split above).
+- A query handler for genuinely public, ownerless data.

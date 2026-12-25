@@ -90,6 +90,11 @@ def copy_tree(source, target, tokens):
         rel_root = os.path.relpath(root, source)
         dest_root = target if rel_root == "." else os.path.join(target, substitute(rel_root, tokens))
         os.makedirs(dest_root, exist_ok=True)
+        for name in sorted(dirs):
+            # os.walk lists a link to a folder under dirs and does not follow it.
+            src = os.path.join(root, name)
+            if os.path.islink(src):
+                os.symlink(os.readlink(src), os.path.join(dest_root, substitute(name, tokens)))
         for name in sorted(files):
             src = os.path.join(root, name)
             dest = os.path.join(dest_root, substitute(name, tokens))
