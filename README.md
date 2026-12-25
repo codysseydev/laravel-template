@@ -2,6 +2,14 @@
 
 Template repository for the software factory. `scripts/new-repo.py` copies `template/` into a new product repository: PHP 8.5, Laravel 13, modules as root namespaces (no `app/` folder), one sample slice, and five gates that run in Docker.
 
+## Prerequisites
+
+- `python3` runs `scripts/new-repo.py` and, in every product, `scripts/sync-rules.py`.
+- Node 20 or newer runs `.claude/skills/kanon-pr-audit/scripts/findings.mjs`, which `/preflight` calls. The skill folders hold no Python scripts.
+- Docker runs the gates, not the tests in this repository.
+
+A skill of the same name in `~/.claude/skills/` wins over the project copy in `.claude/skills/` (Claude Code: "Enterprise over personal, and personal over project"). A developer who has an older personal `laravel-kanon` or `kanon-pr-audit` runs that one, not the product's pinned copy. Remove or update the personal copy to use the pinned one.
+
 ## Make a repository
 
 ```
@@ -42,6 +50,7 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 - Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five.
 - Dev stack: `docker-compose.yml` plus `docker-compose.dev.yml` (Traefik, PHP, MySQL 8.4, Redis, Mailpit, queue, scheduler), started with `spin up`.
 - GitHub Actions for the five gates.
+- The Kanon skills `laravel-kanon`, `kanon-pr-audit`, `core-kanon` and `php-kanon` in `.claude/skills/`, synced from one pinned commit, and `.ai/kanon.yml` (`mode: canon-first`), which `kanon-pr-audit` reads. `standards-discovery` is not shipped.
 
 ## Test the template
 
@@ -61,18 +70,28 @@ LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v
 
 ## Rule copies
 
-The files in `template/.ai/rules/` (except `index.md`) are copies of the Kanon references in [codysseydev/codyssey-skills](https://github.com/codysseydev/codyssey-skills) under `kanon/`. Each copy is a `paths:` header plus the source body. `template/scripts/rules-manifest.json` lists every copy with its source path and globs. The manifest keeps the `{{PRODUCT_NAMESPACE}}` token in its globs; `new-repo.py` fills it per product, the same way it fills the rule copies.
+The files in `template/.ai/rules/` (except `index.md`) are copies of the Kanon references in [codysseydev/codyssey-skills](https://github.com/codysseydev/codyssey-skills) under `kanon/`. Each copy is a `paths:` header plus the source body. The Kanon skills in `template/.claude/skills/` (`laravel-kanon`, `kanon-pr-audit`, `core-kanon`, `php-kanon`) are byte-identical copies of the skill folders, without `tests/` and `fixtures/` folders and `*.test.mjs` files.
+
+`template/scripts/rules-manifest.json` is the one record:
+
+- `source.commit` is the pinned `codyssey-skills` commit. Every copy comes from that commit, never from `main`.
+- `rules` lists each rule copy with its source path, its globs and the sha256 of the source. The manifest keeps the `{{PRODUCT_NAMESPACE}}` token in its globs; `new-repo.py` fills it per product.
+- `skills.stack` (`laravel`) is the only hand-written skill input. The sync resolves the skill list from `playbooks/scripts/stack-sets.json` at the pinned commit, and `skills.files` records the sha256 of every skill file.
 
 ```
-python3 template/scripts/sync-rules.py          # at the template root: rewrite the copies from codyssey-skills main
-python3 template/scripts/sync-rules.py --check  # write nothing, exit 1 and list every copy that drifted
+python3 template/scripts/sync-rules.py                      # restore the copies from the pinned commit
+python3 template/scripts/sync-rules.py --check              # offline: exit 1 and list every drifted, missing or extra file
+python3 template/scripts/sync-rules.py --update             # move the pin to the newest main and rewrite copies and manifest
+python3 template/scripts/sync-rules.py --update --ref <sha> # move the pin to one commit
 ```
 
-There is one script. It finds its repository root as its own `scripts/..`, so it works on `template/` here and on the product root in a generated repository. Every product carries `scripts/sync-rules.py` and `scripts/rules-manifest.json` and runs `python3 scripts/sync-rules.py [--check]` from its root to pick up later Kanon changes.
+To move the pin, run `--update` in a branch, review the diff of `.ai/rules/`, `.claude/skills/` and the manifest, and open a pull request. `--update` also deletes a skill file that left the set, unless it was edited, in which case it keeps the file and reports it.
 
-Without `--skills <dir>` or `KANON_SKILLS_DIR`, the script keeps a shallow clone in `.cache/codyssey-skills` (gitignored; `new-repo.py` never copies a `.cache` folder into a product) and resets it to `origin/main` on each run. `tests/test_rules_drift.py` runs `--check`, so the unit tests fail when a copy falls behind and need network access. Adding a rule means adding a manifest entry, running the sync and adding a row to `template/.ai/rules/index.md`.
+`--check` needs no network and no git: it compares every copy with the manifest, and reports a missing, changed or extra file inside the managed skill folders. A folder in `.claude/skills/` that the manifest does not name is the product's own and is never touched. With `--skills <dir>` or `KANON_SKILLS_DIR` pointing at a git checkout that has the pinned commit, `--check` also compares each copy with its source at the pin and the manifest with the stack set.
 
-A product records its own rule decisions in `.ai/rules/local-*.md`. The check does not report those files as stray and the sync never modifies or deletes them. An edited synced copy shows as drift.
+There is one script. It finds its repository root as its own `scripts/..`, so it works on `template/` here and on the product root in a generated repository. Every product carries `scripts/sync-rules.py` and `scripts/rules-manifest.json` and runs `python3 scripts/sync-rules.py [--check]` from its root. Restoring or updating needs the pinned commit: a shallow fetch into `.cache/codyssey-skills` (gitignored; `new-repo.py` never copies a `.cache` folder into a product), or a checkout given with `--skills`. `tests/test_rules_drift.py` runs `--check` against the manifest and needs no network. With `KANON_SKILLS_DIR` set to a checkout that has the pinned commit, it also compares every copy with the source. Adding a rule means adding a manifest entry, running `--update` and adding a row to `template/.ai/rules/index.md`.
+
+`.ai/kanon.yml` belongs to the product and the sync does not manage it. A product records its own rule decisions in `.ai/rules/local-*.md`. The check does not report those files as stray and the sync never modifies or deletes them. An edited synced copy shows as drift.
 
 ## Refresh `composer.lock`
 
