@@ -4,6 +4,6 @@
         "declare_strict_types": true
     },
     "notPath": [
-        "kanon-phparkitect.php"
+        "/^kanon-phparkitect\\.php$/"
     ]
 }
