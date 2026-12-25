@@ -1,6 +1,9 @@
 includes:
     - vendor/larastan/larastan/extension.neon
     - vendor/nesbot/carbon/extension.neon
+    - vendor/spaze/phpstan-disallowed-calls/extension.neon
+    # The included file is generated. Do not edit it. It must come after the extension.
+    - kanon-phpstan.neon
     # Paths and migration folders come from modules.php (see phpstan.modules.php).
     - phpstan.modules.php
 

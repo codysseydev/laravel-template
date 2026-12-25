@@ -295,6 +295,15 @@ class NewRepoTest(unittest.TestCase):
         tree = subprocess.run(["git", "ls-tree", first[0], ".claude/rules"], cwd=self.repo, capture_output=True, text=True)
         self.assertTrue(tree.stdout.startswith("120000 "), tree.stdout)
 
+    def test_16c_generated_kanon_files_are_byte_identical_to_the_template(self):
+        # sort_imports and token replacement run on every file; they must not touch these two.
+        self.build(["--modules", "Orders", "--no-git"])
+        for name in ("kanon-phparkitect.php", "kanon-phpstan.neon"):
+            with open(os.path.join(TEMPLATE, name), "rb") as f:
+                expected = f.read()
+            with open(os.path.join(self.repo, name), "rb") as f:
+                self.assertEqual(expected, f.read(), name)
+
     def test_17_product_ships_sync_script_and_manifest(self):
         self.build()
         self.assertTrue(os.path.isfile(os.path.join(self.repo, "scripts", "sync-rules.py")))
