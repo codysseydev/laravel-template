@@ -115,6 +115,8 @@ python3 scripts/compile-kanon-checks.py          # rewrite both files from the p
 python3 scripts/compile-kanon-checks.py --check  # write nothing, exit 1 when a file is missing or differs
 ```
 
+Exit codes: 0 when both files are current or were written; 1 when a file differs, is missing or does not compile (an unknown rule ID, a rule with no verified check, or an error the compiler reports, such as a file it cannot read or write); 2 when the check could not run (no git, no Node, a wrong Node version, a pinned commit that cannot be obtained, a `--dir` that is not a folder, a compiler that ended without a result, or an unexpected error in the script). 2 wins over 1.
+
 It needs Node 22.18 or a later 22.x, or Node 24.2 or newer, and runs the compiler from a `git archive` of the pin in a temp folder. The pinned commit comes from `KANON_SKILLS_DIR` when that checkout has it, otherwise from the same shallow fetch `sync-rules.py` uses (network needed). `tests/test_kanon_compiled.py` runs `--check` and fails, it does not skip, when Node or the commit is unavailable.
 
 To move the pin: run `sync-rules.py --update`, then `python3 scripts/compile-kanon-checks.py`, then `python3 -m unittest tests.test_kanon_compiled`, and commit the regenerated files with the new manifest.

@@ -5,7 +5,7 @@ The test needs Node 22.18 or a later 22.x, or Node 24.2 or newer, and the pinned
 when that checkout has it, otherwise from a shallow fetch into template/.cache/codyssey-skills. It fails, it does
 not skip, when either is missing, because a skipped test would let a stale file through.
     python3 -m unittest tests.test_kanon_compiled -v"""
-import importlib.util, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, importlib.util, io, os, re, shutil, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -30,10 +30,11 @@ def load_script():
     return module
 
 
-def fake_node(folder, version):
+def fake_node(folder, version, compiler=""):
+    """A node that prints `version`. `compiler` is the shell code it runs in place of compile.mjs; $2 is the tool."""
     path = os.path.join(folder, "node")
     with open(path, "w", encoding="utf-8") as f:
-        f.write(f"#!/bin/sh\necho v{version}\n")
+        f.write(f'#!/bin/sh\nif [ "$1" = --version ]; then echo v{version}; exit 0; fi\n{compiler}\n')
     os.chmod(path, 0o755)
 
 
@@ -84,6 +85,48 @@ class KanonCompiledFilesTest(unittest.TestCase):
                                  env={**os.environ, "PATH": tmp})
         self.assertEqual(2, run.returncode, run.stdout + run.stderr)
         self.assertEqual("error: git is not installed.\n", run.stderr)
+
+    def main(self, *args, **constants):
+        """Runs the script's main with some of its constants replaced. Returns (exit code, stdout + stderr)."""
+        script, out = load_script(), io.StringIO()
+        for name, value in constants.items():
+            setattr(script, name, value)
+        with mock.patch.object(sys, "argv", [SCRIPT, "--check", *args]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            return script.main(), out.getvalue()
+
+    def test_a_rule_that_does_not_compile_exits_1(self):
+        cases = {"ARCH-999: not an ID in the catalog": ("phparkitect", "kanon-phparkitect.php", ("ARCH-999",)),
+                 "ARCH-014: has no PHPStan check": ("phpstan", "kanon-phpstan.neon", ("ARCH-014",))}
+        for message, target in cases.items():
+            with self.subTest(message):
+                code, output = self.main(TARGETS=(target,))
+                self.assertEqual(1, code, output)
+                self.assertIn(message, output)
+
+    def test_a_compiler_that_does_not_finish_exits_2(self):
+        cases = {"killed": "kill -9 $$",
+                 "crashed": "echo 'Error: Cannot find module' >&2; exit 1",
+                 "usage error after a file that differs": 'if [ "$2" = phparkitect ]; then echo differs; exit 1; fi; exit 2'}
+        for name, compiler in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                fake_node(tmp, "24.2.0", compiler)
+                with mock.patch.dict(os.environ, {"PATH": tmp + os.pathsep + os.environ["PATH"]}):
+                    code, output = self.main()
+                self.assertEqual(2, code, output)
+                self.assertIn("error: the compiler", output)
+
+    def test_an_unexpected_error_exits_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, output = self.main(MANIFEST=os.path.join(tmp, "nowhere.json"))
+        self.assertEqual(2, code, output)
+        self.assertIn("nowhere.json", output)
+
+    def test_a_folder_that_does_not_exist_exits_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, output = self.main("--dir", os.path.join(tmp, "nowhere"))
+        self.assertEqual(2, code, output)
+        self.assertIn("nowhere is not a folder", output)
 
     def test_phparkitect_php_requires_the_generated_rules(self):
         text = read(os.path.join(TEMPLATE, "phparkitect.php"))

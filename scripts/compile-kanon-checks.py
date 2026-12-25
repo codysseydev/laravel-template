@@ -14,9 +14,17 @@ Usage: python3 scripts/compile-kanon-checks.py [--check] [--dir <folder>] [--ski
               commit into it when it is not there yet.
 
 Needs git, Node 22.18 or a later 22.x, or Node 24.2 or newer (the compiler uses import.meta.main, which 23.x,
-24.0 and 24.1 lack) and, when neither a checkout nor the cache has the pin, the network. Exit code 2 when one of
-those is missing. The compiler is run from a `git archive` of the pin in a temp folder, never from a working tree."""
-import argparse, importlib.util, json, os, re, shutil, subprocess, sys, tempfile
+24.0 and 24.1 lack) and, when neither a checkout nor the cache has the pin, the network. The compiler is run from a
+`git archive` of the pin in a temp folder, never from a working tree.
+
+Exit codes:
+  0  both files are what the pin compiles to (with --check), or were written
+  1  a file differs, is missing or does not compile, for example an unknown rule ID or a rule with no verified check.
+     The compiler also exits 1 for an error of its own that it reports, such as a file it cannot read or write
+  2  the check could not run: no git, no Node, a wrong Node version, a pinned commit that cannot be obtained, a --dir
+     that is not a folder, wrong arguments, a compiler that ended without a result, or an unexpected error in this
+     script. 2 wins over 1."""
+import argparse, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, traceback
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 TEMPLATE = os.path.join(REPO, "template")
@@ -72,6 +80,8 @@ def source_repo(sync, commit, given):
 
 
 def run(check, directory, given):
+    if not os.path.isdir(directory):
+        raise Unavailable(f"{directory} is not a folder.")
     node = check_node()
     if not shutil.which("git"):
         raise Unavailable("git is not installed.")
@@ -99,6 +109,9 @@ def run(check, directory, given):
             r = subprocess.run(cmd, capture_output=True, text=True)
             sys.stdout.write(r.stdout)
             sys.stderr.write(r.stderr)
+            # compile.mjs prints its verdict on stdout; without one, exit 1 is Node failing before or inside it
+            if r.returncode not in (0, 1) or not r.stdout:
+                raise Unavailable(f"the compiler ended with exit code {r.returncode} and no verdict on {name}.")
             status = status or r.returncode
     return status
 
@@ -113,6 +126,9 @@ def main():
         return run(args.check, args.dir, args.skills)
     except Unavailable as e:
         print(f"error: {e}", file=sys.stderr)
+        return 2
+    except Exception:  # Python would exit 1, which means a file differs
+        traceback.print_exc()
         return 2
 
 
