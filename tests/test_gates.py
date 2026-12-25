@@ -1,7 +1,9 @@
 """Gate run: generate repositories whose namespaces sort before and after Illuminate, Framework and
-Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each.
+Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each. Then generate a
+fourth repository with a breaking class per compiled Kanon rule and assert that PHPArkitect and PHPStan
+report each rule.
 
-Needs Docker and about a minute per repository, so it only runs when LARAVEL_TEMPLATE_GATES=1:
+Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
     LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v"""
 import json, os, re, subprocess, sys, tempfile, time, unittest
 

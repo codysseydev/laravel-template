@@ -71,7 +71,7 @@ These tests build sample repositories and inspect them, and test the import sort
 
 They need Node 22.18 or newer. `tests.test_kanon_compiled` compiles the two Kanon check files from the pinned commit. When `KANON_SKILLS_DIR` is unset or does not have that commit, the run fetches it once, shallow, into `template/.cache/codyssey-skills` (gitignored) and needs the network for that first run. With a checkout that has the commit, nothing is fetched. The Node 20 in Prerequisites is for products, not for these tests.
 
-The gate run builds three repositories (namespaces that sort before and after Illuminate, Framework and Tests) and runs the whole recipe on each. It needs Docker and about three minutes:
+The gate run builds four repositories. On three of them (namespaces that sort before and after Illuminate, Framework and Tests) it runs the whole recipe. The fourth has a breaking class per compiled Kanon rule, and the run asserts that PHPArkitect and PHPStan report each rule. It needs Docker:
 
 ```
 LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v
