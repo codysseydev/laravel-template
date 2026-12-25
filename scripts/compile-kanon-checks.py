@@ -12,8 +12,9 @@ Usage: python3 scripts/compile-kanon-checks.py [--check] [--dir <folder>] [--ski
   --skills    git checkout of the Kanon source repository; KANON_SKILLS_DIR works too. It is used only when it
               has the pinned commit, otherwise the commit is fetched into template/.cache/codyssey-skills.
 
-Needs Node 22.18 or newer (the compiler is run from a `git archive` of the pin in a temp folder, never from a
-working tree) and, unless a checkout has the pin, the network. Exit code 2 when those are missing."""
+Needs Node 22.18 or a later 22.x, or Node 24.2 or newer (the compiler uses import.meta.main, which 23.x, 24.0
+and 24.1 lack) and, unless a checkout has the pin, the network. Exit code 2 when those are missing. The compiler
+is run from a `git archive` of the pin in a temp folder, never from a working tree."""
 import argparse, importlib.util, json, os, re, shutil, subprocess, sys, tempfile
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -22,7 +23,7 @@ SYNC = os.path.join(TEMPLATE, "scripts", "sync-rules.py")
 MANIFEST = os.path.join(TEMPLATE, "scripts", "rules-manifest.json")
 COMPILE = "kanon/kanon-compile/scripts/compile.mjs"
 STACK = "laravel"
-NODE_MIN = (22, 18)
+NODE_RULE = "Node 22.18 or a later 22.x, or Node 24.2 or newer"
 
 # The rule list: one entry per generated file. Change it here and regenerate.
 TARGETS = (
@@ -45,11 +46,12 @@ def load_sync():
 def check_node():
     node = shutil.which("node")
     if not node:
-        raise Unavailable(f"node is not installed. kanon-compile needs Node {NODE_MIN[0]}.{NODE_MIN[1]} or newer.")
+        raise Unavailable(f"node is not installed. kanon-compile needs {NODE_RULE}.")
     out = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip()
     m = re.match(r"v(\d+)\.(\d+)", out)
-    if not m or (int(m.group(1)), int(m.group(2))) < NODE_MIN:
-        raise Unavailable(f"node {out or '?'} is too old. kanon-compile needs Node {NODE_MIN[0]}.{NODE_MIN[1]} or newer.")
+    version = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    if not ((22, 18) <= version < (23, 0) or version >= (24, 2)):
+        raise Unavailable(f"node {out or '?'} is not supported. kanon-compile needs {NODE_RULE}.")
     return node
 
 

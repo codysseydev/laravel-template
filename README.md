@@ -69,7 +69,7 @@ python3 -m unittest discover -s tests
 
 These tests build sample repositories and inspect them, and test the import sorter. They do not need Docker.
 
-They need Node 22.18 or newer. `tests.test_kanon_compiled` compiles the two Kanon check files from the pinned commit. When `KANON_SKILLS_DIR` is unset or does not have that commit, the run fetches it once, shallow, into `template/.cache/codyssey-skills` (gitignored) and needs the network for that first run. With a checkout that has the commit, nothing is fetched. The Node 20 in Prerequisites is for products, not for these tests.
+They need Node 22.18 or a later 22.x, or Node 24.2 or newer. `tests.test_kanon_compiled` compiles the two Kanon check files from the pinned commit. When `KANON_SKILLS_DIR` is unset or does not have that commit, the run fetches it once, shallow, into `template/.cache/codyssey-skills` (gitignored) and needs the network for that first run. With a checkout that has the commit, nothing is fetched. The Node 20 in Prerequisites is for products, not for these tests.
 
 The gate run builds four repositories. On three of them (namespaces that sort before and after Illuminate, Framework and Tests) it runs the whole recipe. The fourth has a breaking class per compiled Kanon rule, and the run asserts that PHPArkitect and PHPStan report each rule. It needs Docker:
 
@@ -115,7 +115,7 @@ python3 scripts/compile-kanon-checks.py          # rewrite both files from the p
 python3 scripts/compile-kanon-checks.py --check  # write nothing, exit 1 when a file is missing or differs
 ```
 
-It needs Node 22.18 or newer and runs the compiler from a `git archive` of the pin in a temp folder. The pinned commit comes from `KANON_SKILLS_DIR` when that checkout has it, otherwise from the same shallow fetch `sync-rules.py` uses (network needed). `tests/test_kanon_compiled.py` runs `--check` and fails, it does not skip, when Node or the commit is unavailable.
+It needs Node 22.18 or a later 22.x, or Node 24.2 or newer, and runs the compiler from a `git archive` of the pin in a temp folder. The pinned commit comes from `KANON_SKILLS_DIR` when that checkout has it, otherwise from the same shallow fetch `sync-rules.py` uses (network needed). `tests/test_kanon_compiled.py` runs `--check` and fails, it does not skip, when Node or the commit is unavailable.
 
 To move the pin: run `sync-rules.py --update`, then `python3 scripts/compile-kanon-checks.py`, then `python3 -m unittest tests.test_kanon_compiled`, and commit the regenerated files with the new manifest.
 

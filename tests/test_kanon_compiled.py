@@ -1,11 +1,12 @@
 """The two generated Kanon check files, template/kanon-phparkitect.php and template/kanon-phpstan.neon, must be
 what kanon-compile produces from the pinned commit (scripts/compile-kanon-checks.py holds the rule list and the command).
 
-The test needs Node 22.18 or newer and the pinned commit: from KANON_SKILLS_DIR when that checkout has it,
-otherwise from a shallow fetch into template/.cache/codyssey-skills. It fails, it does not skip, when either is
-missing, because a skipped test would let a stale file through.
+The test needs Node 22.18 or a later 22.x, or Node 24.2 or newer, and the pinned commit: from KANON_SKILLS_DIR
+when that checkout has it, otherwise from a shallow fetch into template/.cache/codyssey-skills. It fails, it does
+not skip, when either is missing, because a skipped test would let a stale file through.
     python3 -m unittest tests.test_kanon_compiled -v"""
 import importlib.util, os, re, shutil, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "compile-kanon-checks.py")
@@ -20,6 +21,20 @@ def read(path):
 
 def check(directory):
     return subprocess.run([sys.executable, SCRIPT, "--check", "--dir", directory], capture_output=True, text=True)
+
+
+def load_script():
+    spec = importlib.util.spec_from_file_location("compile_kanon_checks", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fake_node(folder, version):
+    path = os.path.join(folder, "node")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"#!/bin/sh\necho v{version}\n")
+    os.chmod(path, 0o755)
 
 
 class KanonCompiledFilesTest(unittest.TestCase):
@@ -47,6 +62,20 @@ class KanonCompiledFilesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             run = check(tmp)
             self.assertEqual(1, run.returncode, run.stdout + run.stderr)
+
+    def test_node_versions_the_compiler_accepts(self):
+        cases = {"22.17.0": False, "22.18.0": True, "23.11.1": False, "24.1.0": False, "24.2.0": True, "26.0.0": True}
+        script = load_script()
+        for version, accepted in cases.items():
+            with self.subTest(version), tempfile.TemporaryDirectory() as tmp:
+                fake_node(tmp, version)
+                with mock.patch.dict(os.environ, {"PATH": tmp}):
+                    if accepted:
+                        self.assertEqual(os.path.join(tmp, "node"), script.check_node())
+                    else:
+                        with self.assertRaises(script.Unavailable) as raised:
+                            script.check_node()
+                        self.assertIn("Node 22.18 or a later 22.x, or Node 24.2 or newer", str(raised.exception))
 
     def test_phparkitect_php_requires_the_generated_rules(self):
         text = read(os.path.join(TEMPLATE, "phparkitect.php"))
