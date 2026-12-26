@@ -81,7 +81,7 @@ class ApplicationNamespaceTest(unittest.TestCase):
 
     CASES = [
         ("Sample Product", "route-list-default", None, None, "SampleProduct"),
-        ("Zebra Desk", "route-list-custom", "Orders", "Zed", "Zed"),
+        ("Zebra Desk", "route-list-custom", "Orders,Listeners", "Zed", "Zed"),
     ]
 
     def artisan(self, repo, slug, command):
@@ -132,11 +132,49 @@ class ApplicationNamespaceTest(unittest.TestCase):
                             failures.append("make:class wrote the wrong namespace")
                 if os.path.exists(os.path.join(repo, "app")):
                     failures.append("an app/ folder was created")
+                self.check_rendering_and_events(repo, slug, expected, expect, failures)
             finally:
                 subprocess.run(f"docker compose -p {slug}-factory -f docker-compose.factory.yml down -v --remove-orphans",
                                shell=True, cwd=repo, capture_output=True, text=True)
                 subprocess.run(["chmod", "-R", "u+w", repo], capture_output=True)
             self.assertEqual(failures, [], "\n".join(failures))
+
+    def check_rendering_and_events(self, repo, slug, expected, expect, failures):
+        """Blade components and markdown mail asked for the namespace too. A module may be called Listeners,
+        and event discovery is off, so a listener class in it is not registered by itself."""
+        for path, text in {
+            "resources/views/components/box.blade.php": "<b>{{ $slot }}</b>\n",
+            "resources/views/mail/t.blade.php": "<x-mail::message>\n# Hi\n\nBody\n</x-mail::message>\n",
+            "check.php": (
+                "<?php\nrequire __DIR__.'/vendor/autoload.php';\n"
+                "$app = require __DIR__.'/bootstrap/app.php';\n"
+                "$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();\n"
+                "echo Illuminate\\Support\\Facades\\Blade::render('<x-box>blade-ok</x-box>');\n"
+                "echo (new Illuminate\\Mail\\Mailable)->markdown('mail.t')->render();\n"
+                "$ran = false;\n"
+                "$app->make('events')->listen('ping', function () use (&$ran) { $ran = true; });\n"
+                "$app->make('events')->dispatch('ping');\n"
+                "echo $ran ? 'explicit-listener-ok' : 'explicit-listener-missing';\n"
+            ),
+        }.items():
+            os.makedirs(os.path.dirname(os.path.join(repo, path)), exist_ok=True)
+            with open(os.path.join(repo, path), "w", encoding="utf-8") as f:
+                f.write(text)
+        listeners = os.path.join(repo, expected, "Listeners")
+        if os.path.isdir(listeners):
+            os.makedirs(os.path.join(listeners, "Handle"), exist_ok=True)
+            with open(os.path.join(listeners, "Handle", "PingListener.php"), "w", encoding="utf-8") as f:
+                f.write(f"<?php\n\ndeclare(strict_types=1);\n\nnamespace {expected}\\Listeners\\Handle;\n\n"
+                        "use Illuminate\\Auth\\Events\\Registered;\n\n"
+                        "final class PingListener\n{\n    public function handle(Registered $event): void\n    {\n    }\n}\n")
+            r, text = self.artisan(repo, slug, "php artisan event:list")
+            if r.returncode != 0 or "PingListener" in text:
+                failures.append(f"event:list: exit {r.returncode}, PingListener registered by discovery\n{text[-1500:]}")
+        r, text = self.artisan(repo, slug, "php check.php")
+        for wanted in ("blade-ok", "Body", "explicit-listener-ok"):
+            if r.returncode != 0 or wanted not in text:
+                failures.append(f"render check: exit {r.returncode}, {wanted!r} missing\n{text[-1500:]}")
+                break
 
     def test_default_namespace(self):
         self.check_case(*self.CASES[0])
