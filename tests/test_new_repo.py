@@ -443,7 +443,7 @@ class NewRepoTest(unittest.TestCase):
 
     def test_23b_dev_stack_publishes_mysql_redis_and_mailpit_on_localhost_only(self):
         """MySQL (password root), Redis (no password) and Mailpit (no login) are for the developer's own machine,
-        so their host ports bind 127.0.0.1. The app port stays open on every interface so a phone can reach it."""
+        so their host ports bind 127.0.0.1. Port 8000 stays published on every interface so that another device which resolves <slug>.test to this machine can open the app."""
         self.build()
         compose = read(os.path.join(self.repo, "docker-compose.dev.yml"))
         ports = re.findall(r'^\s+- "([^"]*:\d+)"$', compose, re.MULTILINE)
