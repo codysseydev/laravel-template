@@ -1,9 +1,11 @@
 """Gate run: generate repositories whose namespaces sort before and after Illuminate, Framework and
-Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each.
+Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each. Then generate a
+fourth repository with a breaking class per compiled Kanon rule and assert that PHPArkitect and PHPStan
+report each rule.
 
-Needs Docker and about a minute per repository, so it only runs when LARAVEL_TEMPLATE_GATES=1:
+Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
     LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v"""
-import os, re, subprocess, sys, tempfile, time, unittest
+import json, os, re, subprocess, sys, tempfile, time, unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "new-repo.py")
@@ -68,6 +70,217 @@ class GateRunTest(unittest.TestCase):
 
     def test_session_pack_tracker_with_three_modules(self):
         self.run_case(*CASES[2])
+
+
+NS = "Breach"
+BREAKING_CLASSES = {
+    "OrderHelper.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final class OrderHelper {}
+""",
+    "PaymentGateway.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+class PaymentGateway {}
+""",
+    "OrderReport.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Support\\Facades\\DB;
+
+final class OrderReport
+{
+    public function count(): int
+    {
+        return DB::table('orders')->count();
+    }
+}
+""",
+    "ForbiddenController.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final readonly class ForbiddenController
+{
+    public function __invoke(): never
+    {
+        abort(403);
+    }
+}
+""",
+    "SaveOrderRequest.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Foundation\\Http\\FormRequest;
+
+final class SaveOrderRequest extends FormRequest
+{
+    /**
+     * @return array<string, string>
+     */
+    public function rules(): array
+    {
+        return $this->isMethod('POST') ? ['name' => 'required'] : [];
+    }
+}
+""",
+    "CancelOrderHandler.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final readonly class CancelOrderHandler
+{
+    public function handle(): never
+    {
+        abort(403);
+    }
+}
+""",
+    "RejectOrderHandler.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use RuntimeException;
+
+final readonly class RejectOrderHandler
+{
+    public function handle(): never
+    {
+        throw new RuntimeException('rejected');
+    }
+}
+""",
+}
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def output_of(run):
+    return f"exit {run.returncode}\n--- stdout ---\n{run.stdout}\n--- stderr ---\n{run.stderr}"
+
+
+def phpstan_findings(run):
+    """The findings in PHPStan's JSON report: {file name: [(identifier, message, line)]}. Fails with the whole output
+    when there is no such report, for example because PHPStan crashed."""
+    found = {}
+    try:
+        report = json.loads(run.stdout[run.stdout.index("{"):])
+        for path, entry in report["files"].items():
+            for m in entry["messages"]:
+                found.setdefault(os.path.basename(path), []).append((m.get("identifier"), m["message"], m["line"]))
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise AssertionError(f"PHPStan printed no report with findings per file ({e!r}): {output_of(run)}") from e
+    return found
+
+
+class PhpstanFindingsTest(unittest.TestCase):
+    """Reads canned PHPStan output, so it needs no Docker."""
+
+    def run_of(self, stdout):
+        return subprocess.CompletedProcess("phpstan", 255, stdout, "PHP Fatal error: Allowed memory size exhausted")
+
+    def test_findings_are_read_after_other_output(self):
+        run = self.run_of("Note: Using configuration file\n" + json.dumps({"files": {"/app/Orders/A.php": {"messages": [
+            {"message": "AUTH-004: no abort", "line": 9, "identifier": "kanon.AUTH004.1"}, {"message": "Other", "line": 3}]}}}))
+        self.assertEqual({"A.php": [("kanon.AUTH004.1", "AUTH-004: no abort", 9), (None, "Other", 3)]}, phpstan_findings(run))
+
+    def test_output_that_is_no_report_shows_what_the_tool_printed(self):
+        for stdout in ("", "Segmentation fault", "in {closure}() on line 3", '{"files": {"a.php"', '{"totals": {}}',
+                       '{"files": [], "errors": ["Class not found"]}', '{"files": {"a.php": {}}}'):
+            with self.subTest(stdout):
+                with self.assertRaises(AssertionError) as raised:
+                    phpstan_findings(self.run_of(stdout))
+                self.assertIn("exit 255", str(raised.exception))
+                self.assertIn(stdout, str(raised.exception))
+                self.assertIn("Allowed memory size exhausted", str(raised.exception))
+
+
+@unittest.skipUnless(os.environ.get("LARAVEL_TEMPLATE_GATES") == "1", "set LARAVEL_TEMPLATE_GATES=1 to run the Docker gate run")
+class KanonCompiledChecksTest(unittest.TestCase):
+    """One product with one breaking class per compiled Kanon rule in a scanned module folder. A non-zero exit
+    proves nothing here (ClassShapeRules or level max could cause it), so the output must name each rule and
+    the class or file that breaks it."""
+
+    def compose(self, repo, command):
+        recipe = parse_recipe(os.path.join(repo, ".factory", "recipe.yml"))
+        prefix = next(c for s, n, c in recipe if n == "arkitect").rsplit(" composer ", 1)[0]
+        return subprocess.run(f"{prefix} {command}", shell=True, cwd=repo, capture_output=True, text=True)
+
+    def test_each_compiled_rule_reports_its_breaking_class(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, "breach")
+            made = subprocess.run([sys.executable, SCRIPT, "--name", NS, "--slug", "breach", "--pitch", "Breach proof.",
+                                   "--target", repo, "--modules", "Orders"], capture_output=True, text=True)
+            self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+            folder = os.path.join(repo, NS, "Orders", "Broken")
+            os.makedirs(folder)
+            for name, text in BREAKING_CLASSES.items():
+                with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            try:
+                for section, step, command in parse_recipe(os.path.join(repo, ".factory", "recipe.yml")):
+                    if section == "setup":
+                        r = subprocess.run(command, shell=True, cwd=repo, capture_output=True, text=True)
+                        self.assertEqual(r.returncode, 0, f"setup/{step}\n{(r.stdout + r.stderr)[-2000:]}")
+                arkitect = self.compose(repo, "composer arkitect")
+                phpstan = self.compose(repo, "vendor/bin/phpstan analyse --memory-limit=2G --no-progress --error-format=json")
+                version = self.compose(repo, "vendor/bin/phpstan --version").stdout.strip()
+            finally:
+                for section, step, command in parse_recipe(os.path.join(repo, ".factory", "recipe.yml")):
+                    if section == "teardown":
+                        subprocess.run(command, shell=True, cwd=repo, capture_output=True, text=True)
+                subprocess.run(["chmod", "-R", "u+w", repo], capture_output=True)
+        text = ANSI.sub("", arkitect.stdout + arkitect.stderr)
+        print(f"\n{version}\n--- arkitect (exit {arkitect.returncode}) ---\n{text}")
+        self.assertNotEqual(arkitect.returncode, 0, output_of(arkitect))
+        blocks = {}
+        for block in re.split(r"\n(?=\S+ has \d+ violations)", text):
+            m = re.match(r"(\S+) has \d+ violations", block)
+            if m:
+                blocks[m.group(1)] = block
+        for rule, cls in (("ARCH-014", "OrderHelper"), ("INT-008", "PaymentGateway"), ("MD-010", "OrderReport")):
+            body = blocks.get(f"{NS}\\Orders\\Broken\\{cls}", "")
+            self.assertIn(f"because {rule}:", body, f"{rule} not reported against {cls}\n{output_of(arkitect)}")
+
+        self.assertNotEqual(phpstan.returncode, 0, output_of(phpstan))
+        found = phpstan_findings(phpstan)
+        print("--- phpstan ---")
+        for name, items in sorted(found.items()):
+            for item in items:
+                print(f"{name}:{item[2]} {item[0]} {item[1][:90]}")
+        expected = {
+            "ForbiddenController.php": ("kanon.AUTH004.1", "AUTH-004:"),
+            "SaveOrderRequest.php": ("kanon.HTTP009.1", "HTTP-009:"),
+            "CancelOrderHandler.php": ("kanon.MD032.4", "MD-032:"),
+            "RejectOrderHandler.php": ("kanon.MD032.1", "MD-032:"),
+        }
+        for name, (identifier, prefix) in expected.items():
+            items = found.get(name, [])
+            carrying = [i for i in items if i[0] == identifier]
+            self.assertTrue(carrying, f"{name}: {items}\n{output_of(phpstan)}")
+            self.assertTrue(any(prefix in i[1] for i in carrying), f"{name}: {items}\n{output_of(phpstan)}")
+        # the clash fixed upstream: abort(403) in a controller is AUTH-004 only, abort() in a handler is MD-032 only
+        self.assertFalse(any((i[0] or "").startswith("kanon.MD032") for i in found["ForbiddenController.php"]))
+        self.assertFalse(any((i[0] or "").startswith("kanon.AUTH004") for i in found["CancelOrderHandler.php"]))
 
 
 if __name__ == "__main__":

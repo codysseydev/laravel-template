@@ -29,5 +29,7 @@ return static function (Config $config): void {
         ...ClassShapeRules::rules(),
         ...NamingRules::rules(),
         ...ExceptionRules::rules(),
+        // The included file is generated. Do not edit it.
+        ...require __DIR__.'/kanon-phparkitect.php',
     );
 };

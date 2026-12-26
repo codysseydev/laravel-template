@@ -47,7 +47,7 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 - `modules.php`: the one list of modules. Provider registration, PHPArkitect, PHPStan, Rector and the module isolation rule read it. PHPUnit scans the namespace folder and `ModuleListTest` fails when the folder and the list disagree.
 - `Health/GetStatus`: the sample slice. A query, its handler wired with `Bus::map`, a controller, a resource and a feature test that needs MySQL.
 - `.factory/recipe.yml`: setup, checks and teardown. Checks run in Docker with a dedicated Compose file (php, mysql and redis) and project name, publish no host ports and do not touch a running dev stack.
-- Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five.
+- Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five. PHPArkitect also runs ARCH-014, INT-008 and MD-010, and PHPStan also runs AUTH-004, HTTP-009 and MD-032, from the generated `kanon-phparkitect.php` and `kanon-phpstan.neon` (see "Compiled Kanon checks").
 - Dev stack: `docker-compose.yml` plus `docker-compose.dev.yml` (Traefik, PHP, MySQL 8.4, Redis, Mailpit, queue, scheduler), started with `spin up`. See [Local development with a frontend](#local-development-with-a-frontend).
 - CORS: `config/cors.php` allows the one origin in `FRONTEND_URL` with credentials, so a browser frontend can call `/api`. A bad value stops the app at boot; an empty one allows nothing.
 - GitHub Actions for the five gates.
@@ -69,7 +69,9 @@ python3 -m unittest discover -s tests
 
 These tests build sample repositories and inspect them, and test the import sorter. They do not need Docker.
 
-The gate run builds three repositories (namespaces that sort before and after Illuminate, Framework and Tests) and runs the whole recipe on each. It needs Docker and about three minutes:
+They need Node 22.18 or a later 22.x, or Node 24.2 or newer. `tests.test_kanon_compiled` compiles the two Kanon check files from the pinned commit. When `KANON_SKILLS_DIR` is unset, the run fetches that commit once, shallow, into `template/.cache/codyssey-skills` (gitignored) and needs the network for that first run. When it is set, it must name a checkout that has the commit, and nothing is fetched. If the commit is missing there, the source comparison in `tests/test_rules_drift.py` fails. The Node 20 in Prerequisites is for products, not for these tests.
+
+The gate run builds four repositories. On three of them (namespaces that sort before and after Illuminate, Framework and Tests) it runs the whole recipe. The fourth has a breaking class per compiled Kanon rule, and the run asserts that PHPArkitect and PHPStan report each rule. It needs Docker:
 
 ```
 LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v
@@ -96,13 +98,32 @@ python3 template/scripts/sync-rules.py --update --ref <sha> # move the pin to on
 
 `--update` without `--ref` pins the newest `main` when it fetches, but the `HEAD` of the checkout when `--skills` or `KANON_SKILLS_DIR` is given. Pin only a commit that is on `codyssey-skills` `main`, because products fetch the pin from there, and only a commit where `node kanon/kanon-compile/scripts/compile.mjs prove` passes in a checkout of `codyssey-skills`.
 
-To move the pin, run `--update` in a branch, review the diff of `.ai/rules/`, `.claude/skills/` and the manifest, and open a pull request. `--update` also deletes a skill file that left the set, unless it was edited, in which case it keeps the file and reports it.
+To move the pin, run `--update` in a branch, regenerate the two compiled check files (see [Compiled Kanon checks](#compiled-kanon-checks)), review the diff of those files, `.ai/rules/`, `.claude/skills/` and the manifest, and open a pull request. `--update` also deletes a skill file that left the set, unless it was edited, in which case it keeps the file and reports it.
 
 `--check` needs no network and no git: it compares every copy with the manifest, and reports a missing, changed or extra file inside the managed skill folders. A folder in `.claude/skills/` that the manifest does not name is the product's own and is never touched. With `--skills <dir>` or `KANON_SKILLS_DIR` pointing at a git checkout that has the pinned commit, `--check` also compares each copy with its source at the pin and the manifest with the stack set. With either set to a folder that does not have the pinned commit, `--check` fails instead of checking offline.
 
-There is one script. It finds its repository root as its own `scripts/..`, so it works on `template/` here and on the product root in a generated repository. Every product carries `scripts/sync-rules.py` and `scripts/rules-manifest.json` and runs `python3 scripts/sync-rules.py [--check]` from its root. Restoring or updating needs the pinned commit: a shallow fetch into `.cache/codyssey-skills` (gitignored; `new-repo.py` never copies a `.cache` folder into a product), or a checkout given with `--skills`. `tests/test_rules_drift.py` runs `--check` against the manifest and needs no network. With `KANON_SKILLS_DIR` set to a checkout that has the pinned commit, it also compares every copy with the source. Adding a rule means adding a manifest entry, running `--update --ref <the pinned sha>` (so the pin does not move) and adding a row to `template/.ai/rules/index.md`.
+There is one script. It finds its repository root as its own `scripts/..`, so it works on `template/` here and on the product root in a generated repository. Every product carries `scripts/sync-rules.py` and `scripts/rules-manifest.json` and runs `python3 scripts/sync-rules.py [--check]` from its root. Restoring or updating needs the pinned commit: a shallow fetch into `.cache/codyssey-skills` (gitignored; `new-repo.py` never copies a `.cache` folder into a product), or a checkout given with `--skills`. `tests/test_rules_drift.py` runs `--check` against the manifest, offline, and compares every copy with the source at the pinned commit. It reads the commit from `KANON_SKILLS_DIR`, or without it from the same shallow fetch. That comparison fails when the commit is missing and skips only when the source repository cannot be reached. Adding a rule means adding a manifest entry, running `--update --ref <the pinned sha>` (so the pin does not move) and adding a row to `template/.ai/rules/index.md`.
 
 `.ai/kanon.yml` belongs to the product and the sync does not manage it. A product records its own rule decisions in `.ai/rules/local-*.md`. The check does not report those files as stray and the sync never modifies or deletes them. An edited synced copy shows as drift.
+
+## Compiled Kanon checks
+
+`template/kanon-phparkitect.php` (ARCH-014, INT-008, MD-010) and `template/kanon-phpstan.neon` (AUTH-004, HTTP-009, MD-032) are the output of `kanon-compile` at the pinned commit. `phparkitect.php` requires the first, `phpstan.neon` includes the second after `spaze/phpstan-disallowed-calls`. Never edit them by hand. `template/pint.json` excludes `kanon-phparkitect.php` from Pint, which would rewrite the generated `new IsFinal()` calls. `scripts/compile-kanon-checks.py` holds the rule list and the compile command:
+
+```
+python3 scripts/compile-kanon-checks.py          # rewrite both files from the pinned commit
+python3 scripts/compile-kanon-checks.py --check  # write nothing, exit 1 when a file is missing or differs
+```
+
+Exit codes: 0 when both files are current or were written; 1 when a file differs, is missing or does not compile (an unknown rule ID, a rule with no verified check, or an error the compiler reports, such as a file it cannot read or write); 2 when the check could not run (no git, no Node, a wrong Node version, a pinned commit that cannot be obtained, a `--dir` that is not a folder, a compiler that ended without a result, or an unexpected error in the script). 2 wins over 1.
+
+It needs Node 22.18 or a later 22.x, or Node 24.2 or newer, and runs the compiler from a `git archive` of the pin in a temp folder. The pinned commit comes from `KANON_SKILLS_DIR` when that checkout has it, otherwise from the same shallow fetch `sync-rules.py` uses (network needed). `tests/test_kanon_compiled.py` runs `--check` and fails, it does not skip, when Node or the commit is unavailable.
+
+To move the pin: run `sync-rules.py --update`, then `python3 scripts/compile-kanon-checks.py`, then `python3 -m unittest tests.test_kanon_compiled`, and commit the regenerated files with the new manifest.
+
+A generated product that moves its own pin with `scripts/sync-rules.py --update` does not regenerate these two files, because the product has no `compile-kanon-checks.py` and no Node requirement for it. To regenerate them there, set `source.commit` in `template/scripts/rules-manifest.json` of a checkout of this template to the product's pin, run `python3 scripts/compile-kanon-checks.py` in it and copy the two files over.
+
+`LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates` also builds one product with a breaking class per rule and asserts that PHPArkitect and PHPStan name each rule against its class.
 
 ## Refresh `composer.lock`
 
