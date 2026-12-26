@@ -15,7 +15,7 @@ database/            seeders and shared database config; migrations live in each
 routes/              route bootstrap only; each module owns its route file
 ```
 
-There is no `app/` folder. A module's namespace is `{{PRODUCT_NAMESPACE}}\<Module>` and mirrors its directory path. `bootstrap/app.php` sets Laravel's app path to the `{{PRODUCT_NAMESPACE}}/` folder, because Laravel finds the root namespace as the `composer.json` PSR-4 entry whose path is the app path. Without it `php artisan route:list` fails with "Unable to detect application namespace".
+There is no `app/` folder. A module's namespace is `{{PRODUCT_NAMESPACE}}\<Module>` and mirrors its directory path. `bootstrap/app.php` sets Laravel's app path to the `{{PRODUCT_NAMESPACE}}/` folder, because Laravel finds the root namespace as the `composer.json` PSR-4 entry whose path is the app path. Without it `php artisan route:list`, Blade components and mail fail with "Unable to detect application namespace".
 
 ## Modules
 

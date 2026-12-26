@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 
 $product = require __DIR__.'/../modules.php';
 
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
@@ -22,8 +22,11 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request): bool => $request->is('api/*') || $request->expectsJson(),
         );
     })
-    ->create()
-    // Laravel finds the root namespace through the app path. The product has no app/ folder, so
-    // the app path is the namespace folder. Without it route:list and make:* throw "Unable to
-    // detect application namespace".
-    ->useAppPath(dirname(__DIR__).'/'.$product['namespace']);
+    ->withEvents(discover: false)
+    ->create();
+
+// Laravel finds the root namespace through the app path. The product has no app/ folder, so the
+// app path is the namespace folder. Without it route:list, Blade components, markdown mail and
+// the make:* commands throw "Unable to detect application namespace". Event discovery is off:
+// with this app path Laravel would scan <Namespace>/Listeners, which a module can be named.
+return $app->useAppPath($app->basePath($product['namespace']));
