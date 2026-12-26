@@ -72,6 +72,79 @@ class GateRunTest(unittest.TestCase):
         self.run_case(*CASES[2])
 
 
+@unittest.skipUnless(os.environ.get("LARAVEL_TEMPLATE_GATES") == "1", "set LARAVEL_TEMPLATE_GATES=1 to run the Docker gate run")
+class ApplicationNamespaceTest(unittest.TestCase):
+    """Laravel's Application::getNamespace() reads composer.json autoload.psr-4 for an entry whose path is the
+    app path. A product has no app/ folder, so route:list and every make:* command failed with "Unable to detect
+    application namespace" until bootstrap/app.php set the app path to the namespace folder. The database services
+    are not started: none of these commands connect."""
+
+    CASES = [
+        ("Sample Product", "route-list-default", None, None, "SampleProduct"),
+        ("Zebra Desk", "route-list-custom", "Orders", "Zed", "Zed"),
+    ]
+
+    def artisan(self, repo, slug, command):
+        prefix = (f'docker compose -p {slug}-factory -f docker-compose.factory.yml run --rm -T --no-deps '
+                  f'--user "$(id -u):$(id -g)" php')
+        r = subprocess.run(f"{prefix} {command}", shell=True, cwd=repo, capture_output=True, text=True)
+        return r, ANSI.sub("", r.stdout + r.stderr)
+
+    def check_case(self, name, slug, modules, namespace, expected):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, slug)
+            cmd = [sys.executable, SCRIPT, "--name", name, "--slug", slug, "--pitch", "Template self-test.", "--target", repo]
+            if modules:
+                cmd += ["--modules", modules]
+            if namespace:
+                cmd += ["--namespace", namespace]
+            made = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+            failures = []
+
+            def expect(label, command, wanted=None):
+                r, text = self.artisan(repo, slug, command)
+                if r.returncode != 0:
+                    failures.append(f"{label}: exit {r.returncode}\n{text[-1500:]}")
+                elif wanted and wanted not in text:
+                    failures.append(f"{label}: exit 0 but {wanted!r} is missing\n{text[-1500:]}")
+
+            try:
+                setup = {n: c for s, n, c in parse_recipe(os.path.join(repo, ".factory", "recipe.yml")) if s == "setup"}
+                for step, command in (("build", setup["build"]),
+                                      ("install", setup["install"].replace(" run --rm -T", " run --rm -T --no-deps"))):
+                    r = subprocess.run(command, shell=True, cwd=repo, capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 0, f"setup/{step}\n{(r.stdout + r.stderr)[-2000:]}")
+                expect("env", "sh -c 'cp -n .env.example .env; php artisan key:generate --force'")
+                route = "api/health/status"
+                expect("route:list", "php artisan route:list", route)
+                expect("route:list after route:cache", "sh -c 'php artisan route:cache && php artisan route:list'", route)
+                expect("route:list after route:cache and config:cache",
+                       "sh -c 'php artisan config:cache && php artisan route:list'", route)
+                expect("clear", "sh -c 'php artisan route:clear && php artisan config:clear'")
+                expect("make:class", "php artisan make:class Orders/Example")
+                made_file = os.path.join(repo, expected, "Orders", "Example.php")
+                if not os.path.isfile(made_file):
+                    failures.append(f"make:class did not write {expected}/Orders/Example.php")
+                else:
+                    with open(made_file, encoding="utf-8") as f:
+                        if f"namespace {expected}\\Orders;" not in f.read():
+                            failures.append("make:class wrote the wrong namespace")
+                if os.path.exists(os.path.join(repo, "app")):
+                    failures.append("an app/ folder was created")
+            finally:
+                subprocess.run(f"docker compose -p {slug}-factory -f docker-compose.factory.yml down -v --remove-orphans",
+                               shell=True, cwd=repo, capture_output=True, text=True)
+                subprocess.run(["chmod", "-R", "u+w", repo], capture_output=True)
+            self.assertEqual(failures, [], "\n".join(failures))
+
+    def test_default_namespace(self):
+        self.check_case(*self.CASES[0])
+
+    def test_custom_namespace(self):
+        self.check_case(*self.CASES[1])
+
+
 NS = "Breach"
 BREAKING_CLASSES = {
     "OrderHelper.php": """<?php
