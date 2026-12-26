@@ -44,6 +44,28 @@ def read(path):
         return f.read()
 
 
+def published_port_entries(compose):
+    """Every non-blank, non-comment line inside every `ports:` key of a Compose file, stripped. Plain line scan,
+    no YAML parser: it reads a block list, a long-form list and an inline `ports: [..]`, with blank lines,
+    comments and `ports :` allowed. It does not resolve anchors, merge keys or `extends`."""
+    entries, key_indent = [], None
+    for line in compose.splitlines():
+        text = line.strip()
+        indent = len(line) - len(line.lstrip())
+        if key_indent is not None and text and not text.startswith("#") \
+                and (indent < key_indent or (indent == key_indent and not text.startswith("-"))):
+            key_indent = None
+        match = re.match(r"ports\s*:(.*)$", text) if key_indent is None else None
+        if match:
+            key_indent = indent
+            rest = match.group(1).strip()
+            if rest and not rest.startswith("#"):
+                entries.append(rest)
+        elif key_indent is not None and text and not text.startswith("#"):
+            entries.append(text)
+    return entries
+
+
 class NewRepoTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -446,11 +468,13 @@ class NewRepoTest(unittest.TestCase):
         so their host ports bind 127.0.0.1. Port 8000 stays published on every interface so that another device which resolves <slug>.test to this machine can open the app."""
         self.build()
         compose = read(os.path.join(self.repo, "docker-compose.dev.yml"))
-        ports = re.findall(r'^\s+- "([^"]*:\d+)"$', compose, re.MULTILINE)
-        self.assertEqual(
-            ["8000:80", "127.0.0.1:8025:8025", "127.0.0.1:${FORWARD_DB_PORT:-3306}:3306",
-             "127.0.0.1:${FORWARD_REDIS_PORT:-6379}:6379"],
-            ports)
+        expected = ['- "8000:80"', '- "127.0.0.1:8025:8025"', '- "127.0.0.1:${FORWARD_DB_PORT:-3306}:3306"',
+                    '- "127.0.0.1:${FORWARD_REDIS_PORT:-6379}:6379"']
+        message = ("Every published port in docker-compose.dev.yml is listed here. Bind a new port to 127.0.0.1 "
+                   "and add it to this list; only the app port 8000 stays open on every interface.")
+        self.assertEqual(expected, published_port_entries(compose), message)
+        base = read(os.path.join(self.repo, "docker-compose.yml"))
+        self.assertEqual([], published_port_entries(base), "docker-compose.yml publishes no ports; " + message)
 
     def test_24_cors_config_and_frontend_url_are_generated(self):
         self.build()
