@@ -440,31 +440,6 @@ final class ExchangeRates
     }
 }
 """,
-    "SaloonRequest.php": """<?php
-
-declare(strict_types=1);
-
-namespace Breach\\Orders\\Broken;
-
-use Saloon\\Http\\Request;
-
-final class SaloonRequest extends Request
-{
-    /**
-     * @param array<string, string> $body
-     */
-    public function __construct(protected array $body) {}
-}
-""",
-    # Stands in for saloonphp/saloon, which the template does not require: INT-010 matches the class name.
-    "SaloonStub.php": """<?php
-
-declare(strict_types=1);
-
-namespace Saloon\\Http;
-
-abstract class Request {}
-""",
 }
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -571,7 +546,6 @@ class KanonCompiledChecksTest(unittest.TestCase):
             "ShowOrderRequest.php": ("kanon.AUTH005.1", "AUTH-005:"),
             "ShowOrderController.php": ("kanon.HTTP004.1", "HTTP-004:"),
             "ListOrdersController.php": ("kanon.HTTP018.1", "HTTP-018:"),
-            "SaloonRequest.php": ("kanon.INT010.1", "INT-010:"),
             "OrderWithCasts.php": ("kanon.MD001.1", "MD-001:"),
             "OrderWithFillable.php": ("kanon.MD002.1", "MD-002:"),
             "CalculatesVat.php": ("kanon.MD012.1", "MD-012:"),

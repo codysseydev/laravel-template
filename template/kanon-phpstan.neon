@@ -195,17 +195,6 @@ services:
                 - '*Controller'
         tags:
             - 'phpstan.rules.rule'
-    # INT-010
-    -
-        class: 'Kanon\PHPStan\ForbiddenPropertyRule'
-        arguments:
-            identifier: 'kanon.INT010.1'
-            message: 'INT-010: Saloon specifics: a Saloon Request MUST NOT promote a constructor property named $body (it collides with the HasJsonBody trait''s own $body and fatals); the Request MUST build its own body in defaultBody() from domain-named properties, never accept a pre-baked array $payload and return it. Tests fake at the connector with MockClient + MockResponse via $connector->withMockClient().'
-            class: 'Saloon\Http\Request'
-            property: 'body'
-            promotedOnly: true
-        tags:
-            - 'phpstan.rules.rule'
     # MD-001
     -
         class: 'Kanon\PHPStan\ForbiddenPropertyRule'

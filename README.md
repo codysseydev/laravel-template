@@ -47,7 +47,7 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 - `modules.php`: the one list of modules. Provider registration, the app path in `bootstrap/app.php`, PHPArkitect, PHPStan, Rector and the module isolation rule read it. PHPUnit scans the namespace folder and `ModuleListTest` fails when the folder and the list disagree.
 - `Health/GetStatus`: the sample slice. A query, its handler wired with `Bus::map`, a controller, a resource and a feature test that needs MySQL.
 - `.factory/recipe.yml`: setup, checks and teardown. Checks run in Docker with a dedicated Compose file (php, mysql and redis) and project name, publish no host ports and do not touch a running dev stack.
-- Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five. PHPArkitect also runs ARCH-014, INT-008 and MD-010, and PHPStan also runs AUTH-004, AUTH-005, HTTP-004, HTTP-009, HTTP-018, INT-010, MD-001, MD-002, MD-012, MD-017, MD-022, MD-023, MD-032, PERF-003 and PHP-002, from the generated `kanon-phparkitect.php`, `kanon-phpstan.neon` and `kanon-phpstan-rules.php` (see "Compiled Kanon checks").
+- Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five. PHPArkitect also runs ARCH-014, INT-008 and MD-010, and PHPStan also runs AUTH-004, AUTH-005, HTTP-004, HTTP-009, HTTP-018, MD-001, MD-002, MD-012, MD-017, MD-022, MD-023, MD-032, PERF-003 and PHP-002, from the generated `kanon-phparkitect.php`, `kanon-phpstan.neon` and `kanon-phpstan-rules.php` (see "Compiled Kanon checks").
 - Dev stack: `docker-compose.yml` plus `docker-compose.dev.yml` (Traefik, PHP, MySQL 8.4, Redis, Mailpit, queue, scheduler), started with `spin up`. See [Local development with a frontend](#local-development-with-a-frontend).
 - CORS: `config/cors.php` allows the one origin in `FRONTEND_URL` with credentials, so a browser frontend can call `/api`. A bad value stops the app at boot; an empty one allows nothing.
 - GitHub Actions for the five gates.
@@ -108,7 +108,7 @@ There is one script. It finds its repository root as its own `scripts/..`, so it
 
 ## Compiled Kanon checks
 
-`template/kanon-phparkitect.php` (ARCH-014, INT-008, MD-010) and `template/kanon-phpstan.neon` (AUTH-004, AUTH-005, HTTP-004, HTTP-009, HTTP-018, INT-010, MD-001, MD-002, MD-012, MD-017, MD-022, MD-023, MD-032, PERF-003 and PHP-002) are the output of `kanon-compile` at the pinned commit. `phparkitect.php` requires the first, `phpstan.neon` includes the second after `spaze/phpstan-disallowed-calls`. Never edit them by hand. `kanon-phpstan-rules.php` is generated next to the neon (the PHPStan rule classes that the neon includes and registers). `template/pint.json` excludes `kanon-phparkitect.php` and `kanon-phpstan-rules.php` from Pint, which would rewrite them. MD-022 and MD-023 read the parameter `event_class_names`, set to `*Event` in `PARAMS` of `scripts/compile-kanon-checks.py`, the suffix `ClassShapeRules` uses for domain events. `scripts/compile-kanon-checks.py` holds the rule list and the compile command:
+`template/kanon-phparkitect.php` (ARCH-014, INT-008, MD-010) and `template/kanon-phpstan.neon` (AUTH-004, AUTH-005, HTTP-004, HTTP-009, HTTP-018, MD-001, MD-002, MD-012, MD-017, MD-022, MD-023, MD-032, PERF-003 and PHP-002) are the output of `kanon-compile` at the pinned commit. `phparkitect.php` requires the first, `phpstan.neon` includes the second after `spaze/phpstan-disallowed-calls`. Never edit them by hand. `kanon-phpstan-rules.php` is generated next to the neon (the PHPStan rule classes that the neon includes and registers). `template/pint.json` excludes `kanon-phparkitect.php` and `kanon-phpstan-rules.php` from Pint, which would rewrite them. MD-022 and MD-023 read the parameter `event_class_names`, set to `*Event` in `PARAMS` of `scripts/compile-kanon-checks.py`, the suffix `ClassShapeRules` uses for domain events. `scripts/compile-kanon-checks.py` holds the rule list and the compile command:
 
 ```
 python3 scripts/compile-kanon-checks.py          # rewrite both files from the pinned commit
@@ -134,10 +134,9 @@ Verified Kanon checks for the Laravel stack that stay out, and why:
 | PERS-006 | Holds Eloquent factories to `final`. They live in `database/factories`, which PHPArkitect does not scan. |
 | TEST-001, TEST-010 | Target test classes, which PHPArkitect and PHPStan exclude. |
 | INT-011, PERS-007 | Larastan already reports `env()` outside `config/` (`larastan.noEnvCallsOutsideOfConfig`). |
+| INT-010 | Matches only a class that extends `Saloon\Http\Request`. The template does not require Saloon, and PHPArkitect stops on a class whose parent does not exist, so no breaking class can be planted without installing the package. |
 | MD-033 | A PHPStan level requirement. The template runs `level: max`. |
 | PHP-016, PHP-018, PHP-022, PHP-030 | Catalog status `candidate`, so `kanon-compile` does not write them. MD-012, MD-033, MD-017 and MD-032 are their Laravel counterparts. |
-
-INT-010 only fires on a class that extends `Saloon\Http\Request`. The template does not require Saloon, so the gate test declares a stand-in class with that name.
 
 `LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates` also builds one product with a breaking class per rule and asserts that PHPArkitect and PHPStan name each rule against its class.
 
