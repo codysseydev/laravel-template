@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Kanon PR audit synthesis: turns the auditors' JSON lines into findings.json and the markdown report.
 //
-//   node findings.mjs --framework laravel|symfony|php|nextjs --references <dir> [--references <dir>...]
+//   node findings.mjs --framework laravel|symfony|php|nextjs|node --references <dir> [--references <dir>...]
 //     --families a,b,c|none [--note <text>]... [--kanon-yml <file> [--kanon-yml-from <text>]]
 //     --base <sha> --head <sha> --repo <dir> [--worktree] --input <auditor.jsonl> --out-json <file> --out-report <file>
 //
@@ -14,10 +14,10 @@
 // absolute path of an overlay kept outside the repo. It needs --kanon-yml.
 //
 // Plain node, no packages. Exit 0 on success, 1 when the output fails the schema, 2 on bad input.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { git } from './app-router.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_PATH = path.join(HERE, '..', 'references', 'findings.schema.json');
@@ -39,6 +39,12 @@ export const FRAMEWORK_FAMILIES = {
     'axios', 'cmdk', 'heroicons', 'mutation-testing', 'plausible', 'radix', 'sentry', 'syntax-highlighting', 'turnstile',
     'untrusted-content', 'cloudflare',
   ],
+  // typescript-kanon and node-kanon are prose, not catalog entries. There is no nestjs list:
+  // the audit does not read the rules of nestjs-kanon yet (#289).
+  node: [
+    'core', 'ts-types', 'ts-tests', 'ts-design', 'ts-tooling',
+    'node-architecture', 'node-isolation', 'node-http', 'node-persistence', 'node-reliability', 'node-security', 'node-testing', 'node-tooling',
+  ],
 };
 
 // What each framework's --references folders are, for the message that names a missing family.
@@ -47,6 +53,7 @@ const REFERENCE_HINT = {
   symfony: 'core-kanon and php-kanon always, plus symfony-kanon for Symfony',
   php: 'core-kanon and php-kanon',
   nextjs: 'core-kanon, plus nextjs-kanon/references, nextjs-kanon/references/add-ons and nextjs-kanon/references/overlays',
+  node: 'core-kanon, typescript-kanon and node-kanon',
 };
 
 // ---- schema validator: a copy of the subset in kanon/scripts/catalog.mjs ------------------
@@ -189,10 +196,11 @@ export function validateFindingsFile(file, schemaPath = SCHEMA_PATH) {
 
 // Returns Map id -> { family, keyword | null, keywords }. Family is the reference file name without .md.
 // `keywords` holds every bold keyword of the rule line in order; `keyword` is the first, or null when there is none.
+// index.md is skipped: it describes a pack, and its example of an entry (`TS-001` in typescript-kanon) is not a rule.
 export function parseRules(dirs) {
   const rules = new Map();
   for (const dir of dirs) {
-    for (const name of readdirSync(dir).filter((n) => n.endsWith('.md')).sort()) {
+    for (const name of readdirSync(dir).filter((n) => n.endsWith('.md') && n !== 'index.md').sort()) {
       const family = name.slice(0, -3);
       for (const line of readFileSync(path.join(dir, name), 'utf8').split('\n')) {
         const m = RULE_LINE.exec(line);
@@ -352,6 +360,10 @@ export function parseKanonYml(text) {
 export function moduleOf(file, framework = 'laravel') {
   const f = file.replace(/^\.\//, '');
   if (framework === 'nextjs') return /^src\/features\/([^/]+)\//.exec(f)?.[1] ?? null;
+  if (framework === 'node') {
+    const inModule = /^(?:(.+?)\/)?src\/modules\/([^/]+)\//.exec(f);
+    return inModule === null ? null : [inModule[1], inModule[2]].filter(Boolean).join('/');
+  }
   const modules = /^(?:app|src)\/Modules\/([^/]+)\//.exec(f);
   if (modules) return modules[1];
   const top = /^(?:app|src)\/([^/]+)\//.exec(f);
@@ -404,7 +416,15 @@ export function readAuditorLines(text, file) {
 // Families present in the loaded references.
 export const loadedFamilies = (rules) => new Set([...rules.values()].map((r) => r.family));
 
-const GIT_MAX_BUFFER = 1024 * 1024 * 1024;
+// What git prints, or null when it fails.
+function gitText(repo, args) {
+  try {
+    const result = git(repo, args, { lazyFetch: true });
+    return result.status === 0 ? result.stdout.toString('utf8') : null;
+  } catch {
+    return null; // git is not installed, or an auditor cited a path with a NUL byte
+  }
+}
 
 // Splits file text into lines: "\n" ends a line, a trailing "\r" is dropped, a final newline adds no line.
 export function splitLines(text) {
@@ -419,17 +439,8 @@ export function splitLines(text) {
 export function checkRepo({ repo, head, worktree }) {
   if (!existsSync(repo) || !statSync(repo).isDirectory()) throw new Error(`--repo ${repo} is not a directory`);
   if (worktree) return;
-  const git = (args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  try {
-    git(['rev-parse', '--git-dir']);
-  } catch {
-    throw new Error(`--repo ${repo} is not a git repository`);
-  }
-  try {
-    git(['rev-parse', '--verify', '--quiet', `${head}^{commit}`]);
-  } catch {
-    throw new Error(`--head ${head} is not a commit in ${repo}`);
-  }
+  if (gitText(repo, ['rev-parse', '--git-dir']) === null) throw new Error(`--repo ${repo} is not a git repository`);
+  if (gitText(repo, ['rev-parse', '--verify', '--quiet', `${head}^{commit}`]) === null) throw new Error(`--head ${head} is not a commit in ${repo}`);
 }
 
 const escapes = (rel) => rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
@@ -452,16 +463,8 @@ export function makeLineReader({ repo, head, worktree }) {
         return { reason: 'cited file is not in the working tree' };
       }
     }
-    try {
-      const text = execFileSync('git', ['-C', root, 'cat-file', 'blob', `${head}:${rel.split(path.sep).join('/')}`], {
-        encoding: 'utf8',
-        maxBuffer: GIT_MAX_BUFFER,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-      return { lines: splitLines(text) };
-    } catch {
-      return { reason: `cited file is not at ${head}` };
-    }
+    const text = gitText(root, ['cat-file', 'blob', `${head}:${rel.split(path.sep).join('/')}`]);
+    return text === null ? { reason: `cited file is not at ${head}` } : { lines: splitLines(text) };
   };
   return (file) => {
     if (!cache.has(file)) cache.set(file, read(file));
@@ -674,7 +677,7 @@ function parseArgs(argv) {
   if (args['kanon-yml-from'] !== undefined && args['kanon-yml'] === undefined) throw new Error('--kanon-yml-from needs --kanon-yml');
   args.repo = args.repo ?? '.';
   if (args.references.length === 0) throw new Error('missing --references');
-  if (!Object.hasOwn(FRAMEWORK_FAMILIES, args.framework)) throw new Error('--framework must be laravel, symfony, php or nextjs');
+  if (!Object.hasOwn(FRAMEWORK_FAMILIES, args.framework)) throw new Error('--framework must be laravel, symfony, php, nextjs or node');
   const known = FRAMEWORK_FAMILIES[args.framework];
   args.familyList = [];
   if (args.families !== 'none') {
@@ -805,5 +808,5 @@ function run(argv, options) {
   return 0;
 }
 
-const isMain = import.meta.main ?? (process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href);
+const isMain = import.meta.main ?? (existsSync(process.argv[1] ?? '') && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href);
 if (isMain) process.exitCode = main(process.argv.slice(2));
