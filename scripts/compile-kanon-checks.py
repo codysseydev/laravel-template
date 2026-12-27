@@ -18,7 +18,7 @@ Needs git, Node 22.18 or a later 22.x, or Node 24.2 or newer (the compiler uses 
 `git archive` of the pin in a temp folder, never from a working tree.
 
 Exit codes:
-  0  both files are what the pin compiles to (with --check), or were written
+  0  the three files are what the pin compiles to (with --check), or were written
   1  a file differs, is missing or does not compile, for example an unknown rule ID or a rule with no verified check.
      The compiler also exits 1 for an error of its own that it reports, such as a file it cannot read or write
   2  the check could not run: no git, no Node, a wrong Node version, a pinned commit that cannot be obtained, a --dir
