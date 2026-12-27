@@ -37,8 +37,12 @@ NODE_RULE = "Node 22.18 or a later 22.x, or Node 24.2 or newer"
 # The rule list: one entry per generated file. Change it here and regenerate.
 TARGETS = (
     ("phparkitect", "kanon-phparkitect.php", ("ARCH-014", "INT-008", "MD-010")),
-    ("phpstan", "kanon-phpstan.neon", ("AUTH-004", "HTTP-009", "MD-032")),
+    ("phpstan", "kanon-phpstan.neon", ("AUTH-004", "AUTH-005", "HTTP-004", "HTTP-009", "HTTP-018", "INT-010", "MD-001", "MD-002",
+                                       "MD-012", "MD-017", "MD-022", "MD-023", "MD-032", "PERF-003", "PHP-002")),
 )
+# Values for the parameters of those rules (kanon/kanon-compile/phparkitect.json, "params"). The template names its
+# domain events *Event (ClassShapeRules), so MD-022 and MD-023 read that pattern.
+PARAMS = {"event_class_names": ["*Event"]}
 
 
 class Unavailable(Exception):
@@ -99,7 +103,7 @@ def run(check, directory, given):
         subprocess.run(["tar", "-x", "-C", src], input=archive.stdout, check=True)
         params = os.path.join(tmp, "params.json")
         with open(params, "w", encoding="utf-8") as f:
-            f.write("{}")
+            json.dump(PARAMS, f)
         for tool, name, rules in TARGETS:
             out = os.path.join(os.path.abspath(directory), name)
             cmd = [node, os.path.join(src, COMPILE), tool, "--stack", STACK, "--params", params,

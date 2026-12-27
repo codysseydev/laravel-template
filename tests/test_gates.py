@@ -280,6 +280,191 @@ final readonly class RejectOrderHandler
     }
 }
 """,
+    "ShowOrderRequest.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Foundation\\Http\\FormRequest;
+
+final class ShowOrderRequest extends FormRequest
+{
+    /**
+     * @return array<string, string>
+     */
+    public function rules(): array
+    {
+        return [];
+    }
+}
+""",
+    "OrderWithCasts.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Database\\Eloquent\\Model;
+
+final class OrderWithCasts extends Model
+{
+    /** @var array<string, string> */
+    protected $casts = ['paid_at' => 'datetime'];
+}
+""",
+    "OrderWithFillable.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Database\\Eloquent\\Model;
+
+final class OrderWithFillable extends Model
+{
+    /** @var list<string> */
+    protected $fillable = ['name'];
+}
+""",
+    "OrderWithEagerLoad.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Database\\Eloquent\\Model;
+
+final class OrderWithEagerLoad extends Model
+{
+    /** @var list<string> */
+    protected $with = ['lines'];
+}
+""",
+    "ShowOrderController.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final readonly class ShowOrderController
+{
+    public function __invoke(OrderWithCasts $order): string
+    {
+        return (string) $order->getKey();
+    }
+}
+""",
+    "ListOrdersController.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final readonly class ListOrdersController
+{
+    /**
+     * @return array<string, int>
+     */
+    public function __invoke(): array
+    {
+        return ['count' => 0];
+    }
+}
+""",
+    "CalculatesVat.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+trait CalculatesVat
+{
+    public function vat(int $net): int
+    {
+        return intdiv($net * 21, 100);
+    }
+}
+""",
+    "OrderStatusEnum.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+enum OrderStatusEnum
+{
+    case Open;
+}
+""",
+    "OrderPlacedEvent.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final readonly class OrderPlacedEvent
+{
+    public function __construct(public OrderWithCasts $order) {}
+}
+""",
+    "OrderCancelledEvent.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final readonly class OrderCancelledEvent
+{
+    public function __construct(public int $orderId) {}
+
+    public function isRefunded(): bool
+    {
+        return false;
+    }
+}
+""",
+    "ExchangeRates.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final class ExchangeRates
+{
+    private static ?self $instance = null;
+
+    public static function getInstance(): self
+    {
+        return self::$instance ??= new self();
+    }
+}
+""",
+    "SaloonRequest.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Saloon\\Http\\Request;
+
+final class SaloonRequest extends Request
+{
+    /**
+     * @param array<string, string> $body
+     */
+    public function __construct(protected array $body) {}
+}
+""",
+    # Stands in for saloonphp/saloon, which the template does not require: INT-010 matches the class name.
+    "SaloonStub.php": """<?php
+
+declare(strict_types=1);
+
+namespace Saloon\\Http;
+
+abstract class Request {}
+""",
 }
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -383,6 +568,18 @@ class KanonCompiledChecksTest(unittest.TestCase):
             "SaveOrderRequest.php": ("kanon.HTTP009.1", "HTTP-009:"),
             "CancelOrderHandler.php": ("kanon.MD032.4", "MD-032:"),
             "RejectOrderHandler.php": ("kanon.MD032.1", "MD-032:"),
+            "ShowOrderRequest.php": ("kanon.AUTH005.1", "AUTH-005:"),
+            "ShowOrderController.php": ("kanon.HTTP004.1", "HTTP-004:"),
+            "ListOrdersController.php": ("kanon.HTTP018.1", "HTTP-018:"),
+            "SaloonRequest.php": ("kanon.INT010.1", "INT-010:"),
+            "OrderWithCasts.php": ("kanon.MD001.1", "MD-001:"),
+            "OrderWithFillable.php": ("kanon.MD002.1", "MD-002:"),
+            "CalculatesVat.php": ("kanon.MD012.1", "MD-012:"),
+            "OrderStatusEnum.php": ("kanon.MD017.1", "MD-017:"),
+            "OrderPlacedEvent.php": ("kanon.MD022.1", "MD-022:"),
+            "OrderCancelledEvent.php": ("kanon.MD023.1", "MD-023:"),
+            "OrderWithEagerLoad.php": ("kanon.PERF003.1", "PERF-003:"),
+            "ExchangeRates.php": ("kanon.PHP002.1", "PHP-002:"),
         }
         for name, (identifier, prefix) in expected.items():
             items = found.get(name, [])

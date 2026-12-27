@@ -11,7 +11,7 @@ from unittest import mock
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "compile-kanon-checks.py")
 TEMPLATE = os.path.join(REPO, "template")
-FILES = ("kanon-phparkitect.php", "kanon-phpstan.neon")
+FILES = ("kanon-phparkitect.php", "kanon-phpstan.neon", "kanon-phpstan-rules.php")
 
 
 def read(path):
@@ -44,6 +44,7 @@ class KanonCompiledFilesTest(unittest.TestCase):
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
         self.assertIn("kanon-phparkitect.php is current", run.stdout)
         self.assertIn("kanon-phpstan.neon is current", run.stdout)
+        self.assertIn("kanon-phpstan-rules.php is current", run.stdout)
 
     def test_an_edited_copy_fails_and_is_left_alone(self):
         for name in FILES:
