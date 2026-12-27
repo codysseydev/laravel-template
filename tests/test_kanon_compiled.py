@@ -1,4 +1,4 @@
-"""The two generated Kanon check files, template/kanon-phparkitect.php and template/kanon-phpstan.neon, must be
+"""The three generated Kanon check files, template/kanon-phparkitect.php, template/kanon-phpstan.neon and template/kanon-phpstan-rules.php, must be
 what kanon-compile produces from the pinned commit (scripts/compile-kanon-checks.py holds the rule list and the command).
 
 The test needs Node 22.18 or a later 22.x, or Node 24.2 or newer, and the pinned commit: from KANON_SKILLS_DIR

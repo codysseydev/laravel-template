@@ -108,7 +108,7 @@ There is one script. It finds its repository root as its own `scripts/..`, so it
 
 ## Compiled Kanon checks
 
-`template/kanon-phparkitect.php` (ARCH-014, INT-008, MD-010) and `template/kanon-phpstan.neon` (AUTH-004, AUTH-005, HTTP-004, HTTP-009, HTTP-018, MD-001, MD-002, MD-012, MD-017, MD-022, MD-023, MD-032, PERF-003 and PHP-002) are the output of `kanon-compile` at the pinned commit. `phparkitect.php` requires the first, `phpstan.neon` includes the second after `spaze/phpstan-disallowed-calls`. Never edit them by hand. `kanon-phpstan-rules.php` is generated next to the neon (the PHPStan rule classes that the neon includes and registers). `template/pint.json` excludes `kanon-phparkitect.php` and `kanon-phpstan-rules.php` from Pint, which would rewrite them. MD-022 and MD-023 read the parameter `event_class_names`, set to `*Event` in `PARAMS` of `scripts/compile-kanon-checks.py`, the suffix `ClassShapeRules` uses for domain events. `scripts/compile-kanon-checks.py` holds the rule list and the compile command:
+`template/kanon-phparkitect.php` (ARCH-014, INT-008, MD-010) and `template/kanon-phpstan.neon` (AUTH-004, AUTH-005, HTTP-004, HTTP-009, HTTP-018, MD-001, MD-002, MD-012, MD-017, MD-022, MD-023, MD-032, PERF-003 and PHP-002) are the output of `kanon-compile` at the pinned commit. `phparkitect.php` requires the first, `phpstan.neon` includes the second after `spaze/phpstan-disallowed-calls`. Never edit them by hand. `kanon-phpstan-rules.php` is generated next to the neon (the PHPStan rule classes that the neon includes and registers). `template/pint.json` excludes `kanon-phparkitect.php` and `kanon-phpstan-rules.php` from Pint, which would rewrite them. MD-022 reads the parameter `event_class_names`, set to `*Event` in `PARAMS` of `scripts/compile-kanon-checks.py`, the suffix `ClassShapeRules` uses for domain events. An event with another name, such as `OrderPlaced`, is not checked. `scripts/compile-kanon-checks.py` holds the rule list and the compile command:
 
 ```
 python3 scripts/compile-kanon-checks.py          # rewrite both files from the pinned commit
@@ -131,12 +131,13 @@ Verified Kanon checks for the Laravel stack that stay out, and why:
 | ARCH-003, ARCH-012 | Need `read_only_namespaces`. The template has no read-only context. |
 | FIL-013 | Needs `panel_enum_namespaces`. The template has no Filament panel. |
 | MD-021 | Bans class names ending in `Event`. `ClassShapeRules` recognises domain events by that suffix. |
-| PERS-006 | Holds Eloquent factories to `final`. They live in `database/factories`, which PHPArkitect does not scan. |
+| MD-023 | Reports an Eloquent model named `*Event` for `casts()`, which MD-001 demands, and `broadcastAs()` and `broadcastWith()` on broadcast events. It can come back when the check has those exemptions. |
+| PERS-006 | Needs `read_model_factory_namespaces`, the product's own list of read-model factories that may be non-final. |
 | TEST-001, TEST-010 | Target test classes, which PHPArkitect and PHPStan exclude. |
 | INT-011, PERS-007 | Larastan already reports `env()` outside `config/` (`larastan.noEnvCallsOutsideOfConfig`). |
 | INT-010 | Matches only a class that extends `Saloon\Http\Request`. The template does not require Saloon, and PHPArkitect stops on a class whose parent does not exist, so no breaking class can be planted without installing the package. |
 | MD-033 | A PHPStan level requirement. The template runs `level: max`. |
-| PHP-016, PHP-018, PHP-022, PHP-030 | Catalog status `candidate`, so `kanon-compile` does not write them. MD-012, MD-033, MD-017 and MD-032 are their Laravel counterparts. |
+| PHP-012, PHP-016, PHP-018, PHP-022, PHP-030 | Catalog status `candidate`, so `kanon-compile` does not write them. ARCH-014, MD-012, MD-033, MD-017 and MD-032 are their Laravel counterparts. |
 
 `LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates` also builds one product with a breaking class per rule and asserts that PHPArkitect and PHPStan name each rule against its class.
 

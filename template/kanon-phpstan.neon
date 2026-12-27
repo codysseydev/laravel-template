@@ -272,17 +272,6 @@ services:
             type: 'Illuminate\Database\Eloquent\Model'
         tags:
             - 'phpstan.rules.rule'
-    # MD-023
-    -
-        class: 'Kanon\PHPStan\ConstructorOnlyRule'
-        arguments:
-            identifier: 'kanon.MD023.1'
-            message: 'MD-023: Events MUST be pure data: final readonly, constructor only, no query or business helper methods. Decisions about an event belong in its listener.'
-            classes:
-                - '*Event'
-            unlessRequiredBy: 'Illuminate\Contracts\Broadcasting\ShouldBroadcast'
-        tags:
-            - 'phpstan.rules.rule'
     # PERF-003
     -
         class: 'Kanon\PHPStan\ForbiddenPropertyRule'

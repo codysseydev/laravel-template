@@ -5,7 +5,7 @@ report each rule.
 
 Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
     LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v"""
-import json, os, re, subprocess, sys, tempfile, time, unittest
+import importlib.util, json, os, re, subprocess, sys, tempfile, time, unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "new-repo.py")
@@ -327,6 +327,20 @@ final class OrderWithFillable extends Model
     protected $fillable = ['name'];
 }
 """,
+    "OrderWithGuarded.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Database\\Eloquent\\Model;
+
+final class OrderWithGuarded extends Model
+{
+    /** @var list<string> */
+    protected $guarded = [];
+}
+""",
     "OrderWithEagerLoad.php": """<?php
 
 declare(strict_types=1);
@@ -408,22 +422,6 @@ final readonly class OrderPlacedEvent
     public function __construct(public OrderWithCasts $order) {}
 }
 """,
-    "OrderCancelledEvent.php": """<?php
-
-declare(strict_types=1);
-
-namespace Breach\\Orders\\Broken;
-
-final readonly class OrderCancelledEvent
-{
-    public function __construct(public int $orderId) {}
-
-    public function isRefunded(): bool
-    {
-        return false;
-    }
-}
-""",
     "ExchangeRates.php": """<?php
 
 declare(strict_types=1);
@@ -441,6 +439,29 @@ final class ExchangeRates
 }
 """,
 }
+
+# Every compiled PHPStan rule needs a breaking class above. One entry per file and identifier; a rule with sub-checks
+# (MD-002 fillable and guarded, MD-017 backing, case names and the Enum suffix) has one entry per sub-check.
+EXPECTED_PHPSTAN = (
+    ("ForbiddenController.php", "kanon.AUTH004.1", "AUTH-004:"),
+    ("SaveOrderRequest.php", "kanon.HTTP009.1", "HTTP-009:"),
+    ("CancelOrderHandler.php", "kanon.MD032.4", "MD-032:"),
+    ("RejectOrderHandler.php", "kanon.MD032.1", "MD-032:"),
+    ("ShowOrderRequest.php", "kanon.AUTH005.1", "AUTH-005:"),
+    ("ShowOrderController.php", "kanon.HTTP004.1", "HTTP-004:"),
+    ("ListOrdersController.php", "kanon.HTTP018.1", "HTTP-018:"),
+    ("OrderWithCasts.php", "kanon.MD001.1", "MD-001:"),
+    ("OrderWithFillable.php", "kanon.MD002.1", "MD-002:"),
+    ("OrderWithGuarded.php", "kanon.MD002.2", "MD-002:"),
+    ("CalculatesVat.php", "kanon.MD012.1", "MD-012:"),
+    ("OrderStatusEnum.php", "kanon.MD017.1", "MD-017:"),
+    ("OrderStatusEnum.php", "kanon.MD017.2", "MD-017:"),
+    ("OrderStatusEnum.php", "kanon.MD017.3", "MD-017:"),
+    ("OrderPlacedEvent.php", "kanon.MD022.1", "MD-022:"),
+    ("OrderWithEagerLoad.php", "kanon.PERF003.1", "PERF-003:"),
+    ("ExchangeRates.php", "kanon.PHP002.1", "PHP-002:"),
+)
+EXPECTED_ARKITECT = (("ARCH-014", "OrderHelper"), ("INT-008", "PaymentGateway"), ("MD-010", "OrderReport"))
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -528,7 +549,7 @@ class KanonCompiledChecksTest(unittest.TestCase):
             m = re.match(r"(\S+) has \d+ violations", block)
             if m:
                 blocks[m.group(1)] = block
-        for rule, cls in (("ARCH-014", "OrderHelper"), ("INT-008", "PaymentGateway"), ("MD-010", "OrderReport")):
+        for rule, cls in EXPECTED_ARKITECT:
             body = blocks.get(f"{NS}\\Orders\\Broken\\{cls}", "")
             self.assertIn(f"because {rule}:", body, f"{rule} not reported against {cls}\n{output_of(arkitect)}")
 
@@ -538,24 +559,7 @@ class KanonCompiledChecksTest(unittest.TestCase):
         for name, items in sorted(found.items()):
             for item in items:
                 print(f"{name}:{item[2]} {item[0]} {item[1][:90]}")
-        expected = {
-            "ForbiddenController.php": ("kanon.AUTH004.1", "AUTH-004:"),
-            "SaveOrderRequest.php": ("kanon.HTTP009.1", "HTTP-009:"),
-            "CancelOrderHandler.php": ("kanon.MD032.4", "MD-032:"),
-            "RejectOrderHandler.php": ("kanon.MD032.1", "MD-032:"),
-            "ShowOrderRequest.php": ("kanon.AUTH005.1", "AUTH-005:"),
-            "ShowOrderController.php": ("kanon.HTTP004.1", "HTTP-004:"),
-            "ListOrdersController.php": ("kanon.HTTP018.1", "HTTP-018:"),
-            "OrderWithCasts.php": ("kanon.MD001.1", "MD-001:"),
-            "OrderWithFillable.php": ("kanon.MD002.1", "MD-002:"),
-            "CalculatesVat.php": ("kanon.MD012.1", "MD-012:"),
-            "OrderStatusEnum.php": ("kanon.MD017.1", "MD-017:"),
-            "OrderPlacedEvent.php": ("kanon.MD022.1", "MD-022:"),
-            "OrderCancelledEvent.php": ("kanon.MD023.1", "MD-023:"),
-            "OrderWithEagerLoad.php": ("kanon.PERF003.1", "PERF-003:"),
-            "ExchangeRates.php": ("kanon.PHP002.1", "PHP-002:"),
-        }
-        for name, (identifier, prefix) in expected.items():
+        for name, identifier, prefix in EXPECTED_PHPSTAN:
             items = found.get(name, [])
             carrying = [i for i in items if i[0] == identifier]
             self.assertTrue(carrying, f"{name}: {items}\n{output_of(phpstan)}")
@@ -563,6 +567,21 @@ class KanonCompiledChecksTest(unittest.TestCase):
         # the clash fixed upstream: abort(403) in a controller is AUTH-004 only, abort() in a handler is MD-032 only
         self.assertFalse(any((i[0] or "").startswith("kanon.MD032") for i in found["ForbiddenController.php"]))
         self.assertFalse(any((i[0] or "").startswith("kanon.AUTH004") for i in found["CancelOrderHandler.php"]))
+
+
+class CompiledRulesHaveBreachesTest(unittest.TestCase):
+    """No compiled rule may go without a breaking class. Needs no Docker."""
+
+    def test_expected_rule_ids_are_the_compiled_ones(self):
+        spec = importlib.util.spec_from_file_location("compile_kanon_checks", os.path.join(REPO, "scripts", "compile-kanon-checks.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        compiled = {tool: set(rules) for tool, _, rules in module.TARGETS}
+        expected = {"phparkitect": {rule for rule, _ in EXPECTED_ARKITECT},
+                    "phpstan": {re.sub(r"kanon\.([A-Z]+)(\d+)\.\d+", r"\1-\2", i) for _, i, _ in EXPECTED_PHPSTAN}}
+        self.assertEqual(compiled, expected)
+        for name, identifier, _ in EXPECTED_PHPSTAN:
+            self.assertIn(name, BREAKING_CLASSES, identifier)
 
 
 if __name__ == "__main__":
