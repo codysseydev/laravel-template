@@ -508,5 +508,31 @@ class NewRepoTest(unittest.TestCase):
         self.assertIn("FRONTEND_URL", read(os.path.join(REPO, "README.md")))
 
 
+class RouteNamesTest(unittest.TestCase):
+    """HTTP-003 wants {module}.{resource}.{action}. Every route name that the template and its skills show must have
+    that form, because products copy them. The rule also allows a single segment for a thin public one-off route;
+    the template has none, so this test does not accept one."""
+
+    NAME = re.compile(r"""(?:->name|\broute)\(\s*['"]([^'"]+)['"]|['"]as['"]\s*=>\s*['"]([^'"]+)['"]""")
+
+    def names(self):
+        found = []
+        for folder in ("template", "module-template"):
+            for root, dirs, files in os.walk(os.path.join(REPO, folder)):
+                dirs[:] = [d for d in dirs if d not in ("vendor", ".cache", "node_modules")]
+                for name in files:
+                    if name.endswith((".php", ".md")) and not name.startswith("kanon-"):
+                        path = os.path.join(root, name)
+                        found += [(path, a or b) for a, b in self.NAME.findall(read(path))]
+        return found
+
+    def test_every_route_name_shown_has_three_segments(self):
+        names = self.names()
+        self.assertTrue(any(path.endswith("health-routes.php") for path, _ in names), "the health route was not found")
+        for path, name in names:
+            with self.subTest(path=os.path.relpath(path, REPO), name=name):
+                self.assertRegex(name, r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*){2}$")
+
+
 if __name__ == "__main__":
     unittest.main()
