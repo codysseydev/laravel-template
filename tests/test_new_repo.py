@@ -318,9 +318,9 @@ class NewRepoTest(unittest.TestCase):
         self.assertTrue(tree.stdout.startswith("120000 "), tree.stdout)
 
     def test_16c_generated_kanon_files_are_byte_identical_to_the_template(self):
-        # sort_imports and token replacement run on every file; they must not touch these two.
+        # sort_imports and token replacement run on every file; they must not touch these three.
         self.build(["--modules", "Orders", "--no-git"])
-        for name in ("kanon-phparkitect.php", "kanon-phpstan.neon"):
+        for name in ("kanon-phparkitect.php", "kanon-phpstan.neon", "kanon-phpstan-rules.php"):
             with open(os.path.join(TEMPLATE, name), "rb") as f:
                 expected = f.read()
             with open(os.path.join(self.repo, name), "rb") as f:

@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "codysseydev/codyssey-skills",
-    "commit": "9c62d6e6a7c9afeeb593d893806fbb3b9476764f"
+    "commit": "81afe287fdbf0ab9395b0484440654f2bb49a59e"
   },
   "rules": [
     {
@@ -133,12 +133,15 @@
     "stack": "laravel",
     "files": {
       "core-kanon/SKILL.md": "1962db3abacf3b808a85b254c83c669ee763567dbe31e77370836aa6b670d644",
-      "core-kanon/references/core.md": "1598eb75add0bec3e423df24b86309147397ac3571ace526dc6c34c7111fc482",
-      "kanon-pr-audit/SKILL.md": "df52ea0d47905439bc97053365c32e369b70acfbd7fb040a6d80de5f3470c8d3",
-      "kanon-pr-audit/references/auditor-contract.md": "7bebeb991f86d6975b660e6856ec5c87e140b31f9eee7b343678478fa186d982",
-      "kanon-pr-audit/references/fan-out.md": "a330087b27b8f7c25edcd5fc4a16a3d4a8acbaacf0d677c15c56a843e12cf999",
-      "kanon-pr-audit/references/findings.schema.json": "8da8b45db1294c2a4840bc71c7611f288180ff4dafda6a4300e0cb8987c054d2",
-      "kanon-pr-audit/scripts/findings.mjs": "9c8dadefec5f9db9f16608863d41cecc91dc001ce0696890ac0b0dd2f7fe7214",
+      "core-kanon/references/core.md": "19aeab4c599b59417e974b6d7b6b679840436a20b85c35f828bf58d6815ee8e1",
+      "kanon-pr-audit/SKILL.md": "0146ae8d1d5404c168ddb5c5a52ab78e7003878a0f3cb9f39369337a8ec215c7",
+      "kanon-pr-audit/references/auditor-contract.md": "3608f580880b89bc12e137f41298416db93ba838c9d1ed1b492323d29a555121",
+      "kanon-pr-audit/references/fan-out.md": "863537817f93a1b223fad3d79dc0bdc2c98dd29d82e5fa8a0e063c2944d02892",
+      "kanon-pr-audit/references/findings.schema.json": "1541af6fcc41f28fe8686970abd91449100a5e4c22a1ee8dc1206d190cf3b4d5",
+      "kanon-pr-audit/scripts/app-router.mjs": "887bb318d43d44e7b8b1283a7db65663f12a8b1a73da330892b24888ea5959e8",
+      "kanon-pr-audit/scripts/changes.mjs": "8f8d4eb36f202218a9dce77bada0e7493cf99dadea0f49f412c890ec9c3f190d",
+      "kanon-pr-audit/scripts/findings.mjs": "10297817fbaac65dac302049cdc821125de17147c751d6f92f693e7c33ea13ba",
+      "kanon-pr-audit/scripts/node-packages.mjs": "08a4e3159c936d8f912541b711a774cb52dffd1c5f024616f761065270b99664",
       "laravel-kanon/SKILL.md": "519e89aa1618b20d4cfd6b49dadadcd59d48dba5cccc871a933b0c8d54c03563",
       "laravel-kanon/references/architecture.md": "1bcc48b049daeaee0fa4739806e218c789d67836c9521c832341829e79177057",
       "laravel-kanon/references/authorization.md": "0cb9c03866fe242b099230e963711c6669fffdf82bd63a799ad8ad59ec5c1e8b",

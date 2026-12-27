@@ -5,12 +5,20 @@ One auditor per applicable family, all spawned in parallel (single message, mult
 Give each auditor these parts. This is the prompt order:
 
 1. the changed-file list relevant to its family (route by the heuristics below; when unsure whether a file belongs to a family, hand it to every family whose row could plausibly match, a clean file costs one read);
-2. the base and head shas, and the instruction to read `git diff <base>...<head> -- <files>` (or `git diff <base> -- <files>` when uncommitted changes are in scope) to see which lines changed. Line numbers in the findings refer to the head version of the file, or the working tree when uncommitted changes are in scope;
+2. the base and head shas, and the instruction to read `<diff> <base>...<head> -- '<file>'` (or `<diff> <base> -- '<file>'` when uncommitted changes are in scope) to see which lines changed, with `<diff>` written out as below. Line numbers in the findings refer to the head version of the file, or the working tree when uncommitted changes are in scope;
 3. the contract in `auditor-contract.md`, verbatim;
 4. when the framework's section below defines a framework-context block, that block (Laravel, Symfony and plain PHP define none, so their prompts have no such block), and the PR description when the section says to pass it;
 5. the full verbatim text of ONLY its own family's reference file, not the others (read it yourself and inline it in the prompt, so the auditor cites the actual rule, not a paraphrase). The rule file comes last: the contract says it follows the brief.
 
-Reference files live in the `references/` folder of `core-kanon` (`core.md`, the language-agnostic rules, for every framework), `php-kanon` (`php-core.md`, `reliability.md`), `laravel-kanon` (every other family except `symfony`) and `symfony-kanon` (`symfony.md`), and for Next.js in `nextjs-kanon/references/` (the seven core files), `nextjs-kanon/references/add-ons/` and `nextjs-kanon/references/overlays/`. They sit next to this skill: `.claude/skills/` in a project install, `~/.claude/skills/` in a global install.
+For `node` a script puts these parts together: see the Node section.
+
+`<diff>` stands for this command in the whole file. It reads the name of a file as it is written, shows lines that an attribute or a NUL byte would hide, and starts no program that the repository or a submodule configures. Leave out `--text` only for a file whose extension says that it is an image, a font, an archive, audio or video, never because git calls a file binary.
+
+```bash
+git --no-pager --literal-pathspecs -c core.fsmonitor=false -c safe.bareRepository=explicit diff --no-ext-diff --no-textconv --submodule=short --ignore-submodules=dirty --text
+```
+
+Reference files live in the `references/` folder of `core-kanon` (`core.md`, the language-agnostic rules, for every framework), `php-kanon` (`php-core.md`, `reliability.md`), `laravel-kanon` (every other family except `symfony`) and `symfony-kanon` (`symfony.md`), and for Next.js in `nextjs-kanon/references/` (the seven core files), `nextjs-kanon/references/add-ons/` and `nextjs-kanon/references/overlays/`; for Node in `typescript-kanon/references/` (the four `ts-*.md` files) and `node-kanon/references/` (the eight `node-*.md` files). They sit next to this skill: `.claude/skills/` in a project install, `~/.claude/skills/` in a global install.
 
 **The core layer.** `core.md` holds the active catalog entries of scope `language-agnostic`, each under its own ID (`PHP-055`, `DESIGN-011`), and the other reference files do not carry them. Every framework gets a `core` auditor, in the framework's table below, and `core` is a family of every framework in `--families`. A rule in `core.md` is worded in the terms of the language it came from; the auditor reads it for the principle and cites the ID.
 
@@ -58,7 +66,7 @@ A repo whose `composer.json` requires neither `laravel/framework` nor `symfony/f
 
 A repo whose root `package.json` has `next` as a dependency and which has no `composer.json` (SKILL.md step 2 asks the user when it has both). One auditor per rule file. The family name is the file name without `.md`.
 
-Run every `git` and `gh` command of the audit from the repo root. Open each shell call with `cd "$(git rev-parse --show-toplevel)"`, because a `cd` does not carry to the next call, and from a subfolder `git ls-files --others` lists only that subfolder and `git diff <base> -- <file>` with the root-relative names that `--name-only` prints shows nothing.
+Run every `git` and `gh` command of the audit from the repo root. Open each shell call with `cd "$(git rev-parse --show-toplevel)"`, and put every path in single quotes, with a single quote inside it written as `'\''`, because the change under review chooses its file names. The `cd` is needed because it does not carry to the next call, and from a subfolder `git ls-files --others` lists only that subfolder and `<diff> <base> -- '<file>'` with the root-relative names that `--name-only` prints shows nothing.
 
 ### Scope
 
@@ -71,7 +79,7 @@ The changed files outside the ignored paths. `<ignores>` stands for these exclud
 ':(exclude,top,glob)**/*.tsbuildinfo'
 ```
 
-Drop as well any file whose first lines say it is generated.
+Add the pathspecs that `scripts/changes.mjs` prints for the skipped generated files (SKILL.md step 1) to `<ignores>`. Leave out no other file as generated.
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
@@ -82,8 +90,8 @@ git status --porcelain
 - **A deleted file** has no added lines and is not routed (`--diff-filter=d`). **A renamed file** routes by its new path.
 - **A dirty tree**: `git diff --name-only --diff-filter=d <base> -- <ignores>` (two dots) lists committed and working-tree changes together, and `git ls-files --others --exclude-standard -- <ignores>` adds untracked files, which it does not list. When a PR is named, leave uncommitted and untracked changes out (they are not part of the PR) and say so in the `Scope` note.
 - **A named base**: `<base>` is `git merge-base HEAD <named>`, so the two-dot diff never shows the named base's own later changes reversed.
-- **A named PR**: run `gh pr view <n> --json headRefOid,baseRefName,body`. If `git rev-parse HEAD` is not `headRefOid`, stop and tell the user: "PR #<n> is not checked out. Run `gh pr checkout <n>` first." Detection and every auditor read files at the audited head, so the audit never runs against another checkout. The base is `git merge-base HEAD origin/<baseRefName>`; if that ref is missing, stop and tell the user to run `git fetch origin <baseRefName>`. Keep the PR `body`: every auditor gets it as a source of written justifications.
-- **Hunks per file**: `<file>` is a path from the repo root. Auditors read `git diff <base>...HEAD -- <file>` (committed changes only), `git diff <base> -- <file>` (uncommitted changes in scope) or, for an untracked file, which is all added lines, `git diff --no-index /dev/null <file>` (exit 1 means it printed a diff).
+- **A named PR**: run `gh pr view <n> --json headRefOid,baseRefName,body`. If `git rev-parse HEAD` is not `headRefOid`, stop and tell the user: "PR #<n> is not checked out. Run `gh pr checkout <n>` first." Detection and every auditor read files at the audited head, so the audit never runs against another checkout. The base is `git merge-base HEAD 'origin/<baseRefName>'`; if that ref is missing, stop and tell the user to run `git fetch origin '<baseRefName>'`. Keep the PR `body`: every auditor gets it as a source of written justifications.
+- **Hunks per file**: `<file>` is a path from the repo root. Auditors read `<diff> <base>...HEAD -- '<file>'` (committed changes only), `<diff> <base> -- '<file>'` (uncommitted changes in scope) or, for an untracked file, which is all added lines, `<diff> --no-index -- /dev/null '<file>'` (exit 1 means it printed a diff).
 - **An empty diff**, after the ignores, is handled as SKILL.md step 1 says: `--families none` and an empty input file.
 
 ### Rule files
@@ -126,7 +134,7 @@ The Next.js `--note` lines (below) name the add-ons and overlay that applied, ea
 
 ### Stack facts and conditions
 
-Read two stack facts from `next.config.*` at the audited head (`git ls-files -- ':(top)next.config.*'` finds it and prints its path relative to the current folder, which is the repo root only because the call opens with the `cd`; `git show <head>:<path>` reads it, or the working-tree file when uncommitted changes are in scope):
+Read two stack facts from `next.config.*` at the audited head (`git ls-files -- ':(top)next.config.*'` finds it and prints its path relative to the current folder, which is the repo root only because the call opens with the `cd`; `git show '<head>:<path>'` reads it, or the working-tree file when uncommitted changes are in scope):
 
 - **Cache Components** is on only when `cacheComponents` is set to `true`; otherwise off.
 - **React Compiler** is on only when `reactCompiler` is set (to `true` or an options object); otherwise off.
@@ -137,7 +145,14 @@ A rule entry may carry a `condition` in the catalog (`kanon/catalog/<family>.jso
 
 ### Route each changed file
 
-Each changed file goes to every applicable rule file whose `paths:` globs match it. `core.md` has no `paths:` frontmatter: it takes every file that `types-and-tests.md`, `ui-a11y-seo.md` or `design-principles.md` takes, the union of their globs (`family-routes.json` of `kanon-codebase-audit` keeps the same union). Match with git pathspecs, one call per applicable rule file, the globs copied from its frontmatter. For `design-principles.md`:
+Each changed file goes to every applicable rule file whose `paths:` globs match it. `core.md` has no `paths:` frontmatter: it takes every file that `types-and-tests.md`, `ui-a11y-seo.md` or `design-principles.md` takes, the union of their globs (`family-routes.json` of `kanon-codebase-audit` keeps the same union; the script prints it as the `core.md:` line). Match with git pathspecs, one call per applicable rule file. Do not copy the globs by hand: Next.js takes the App Router folder at `app/` or at `src/app/`, and the script adds the `src/app/` form of the globs when the app keeps it there. Run it once (`<skill>` is the kanon-pr-audit folder), from the repo root, with every applicable rule file (`<head>` is `HEAD`; with uncommitted changes in scope pass `--worktree` in place of `--head <head>`):
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+node <skill>/scripts/app-router.mjs --repo "$PWD" --head <head> <rule-file.md>...
+```
+
+The first line it prints is the App Router line (see the header notes). Each other line is `<rule file>: <pathspecs>`, quoted for the shell: paste the pathspecs after `--` in the calls below, with `<ignores>` after them (the script does not print it). The script finds the folder from the whole tree at `<head>` (or the working tree), never from the changed files. It also prints a `core.md:` line when `types-and-tests.md`, `ui-a11y-seo.md` and `design-principles.md` are all given. Exit 2 means bad input: fix what the message names. The block below is only the example for `design-principles.md` on an app with a root `app/` or with neither folder; on an app with `src/app/` use the line the script printed, which has the extra `src/app/` pathspecs:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
@@ -147,7 +162,7 @@ git ls-files --others --exclude-standard -- ':(top,glob)src/**' ':(top,glob)app/
 
 With uncommitted changes in scope, the first call uses the two-dot form (`git diff --name-only --diff-filter=d <base> -- <pathspecs>`), so a tracked file with uncommitted edits is routed too; the second call runs only when untracked files are in scope.
 
-The pathspecs match the way the globs are meant: every glob starts at the repo root, `*` stays inside one folder, and `**/` matches zero or more folders, dot folders included (`**/*.tsx` matches the root file `page.tsx` and `.storybook/preview.tsx`; `app/**` does not match `src/app/page.tsx`). No glob is matched by eye.
+The pathspecs match the way the globs are meant: every glob starts at the repo root, `*` stays inside one folder, and `**/` matches zero or more folders, dot folders included (`**/*.tsx` matches the root file `page.tsx` and `.storybook/preview.tsx`). Git does not match `app/**` to `src/app/page.tsx`; the script adds the `src/app/` pathspec next to every `app/` one when the app has `src/app/` and no root `app/`. With both folders Next.js ignores `src/app/`, so nothing is added. No glob is matched by eye.
 
 - A changed file that no applicable rule file matches goes to the header as "Unreviewed".
 - An applicable rule file with no routed file gets no auditor and goes to the header as "Applicable, not audited".
@@ -165,6 +180,9 @@ Fill this block for every Next.js auditor and place it after the contract and be
 Framework context (Next.js). This block is context only. Your rule file is the only
 rule source.
 Stack facts: Cache Components <on|off>, React Compiler <on|off>.
+App Router folder: <app/ | src/app/ | none>. `app/` in your rule file means this folder.
+When it is `src/app/`, a rule that sets `src/` against `app/` (STRUCT-012: nothing in
+`src/` imports `app/`) means `src/` outside `src/app/`. Cite the real paths.
 Not applied (condition): <id (setting found)>, ... | none. Report nothing under these
 entries, or under the part the condition names.
 Follow every carve-out in your rule file: its "What is NOT a violation" section, any
@@ -184,6 +202,7 @@ table, verbatim>
 
 Pass each Next.js header fact to `scripts/findings.mjs` as its own `--note`, one line each:
 
+- `App Router folder: ...`, the first line the script printed, verbatim (it holds backticks, so pass it in single quotes)
 - `Add-ons: <file (package or script found)>, ... | none. Overlay: Cloudflare (<what was found>) | none`
 - `Checked, not applied: <add-on file or overlay (what is missing)>, ... | none`
 - `Scope: committed changes | committed, uncommitted and untracked changes` (and `uncommitted changes excluded` when left out)
@@ -191,6 +210,74 @@ Pass each Next.js header fact to `scripts/findings.mjs` as its own `--note`, one
 - `Not applied (condition): <id (setting found)>, ... | none`
 - `Unreviewed (no applicable rule file matches): <files> | none`
 - `Applicable, not audited (no files routed): <rule files> | none`
+- `Generated, skipped: <files>` and `Marked as generated in this change, so not left out for it: <files>`, as `scripts/changes.mjs` printed them; no line when it printed none
+
+## Node
+
+A repo with no root `composer.json` and at least one package that is a Node backend or TypeScript code. `scripts/node-packages.mjs` (SKILL.md step 2) does the scope, the routing and the prompts, so nothing here is matched or copied by hand. This section says what it decides.
+
+### Packages
+
+Each changed file belongs to the nearest folder above it that has a `package.json`. A `package.json` with no name, scripts or dependencies, such as `{"type": "commonjs"}`, marks no package. The first row that matches decides, on the keys of `dependencies`, `devDependencies` and `optionalDependencies`:
+
+| The package | Is taken as | Gets |
+|---|---|---|
+| lists `next` | Next.js | nothing here; the Next.js audit reads the app at the repo root |
+| lists `nuxt` or `vue` | Vue | nothing: this audit does not know Vue yet |
+| lists `@nestjs/core` | NestJS | nothing: the audit does not read the rules of `nestjs-kanon` yet (#289) |
+| shows a sign of a Node backend | Node backend | `core`, the four `ts-*` families, the eight `node-*` families |
+| holds a TypeScript file | TypeScript only | `core` and the four `ts-*` families |
+| anything else | not audited | nothing |
+
+The signs of a Node backend, each named in the header when it decides:
+
+- a `start` or `serve` script (`start:prod` too) that runs Node on something that is not a repo script, an example, a demo or a playground;
+- a server, queue or database package in `dependencies`, such as `fastify`, `bullmq` or `pg` (the list is in the script);
+- `src/main.ts`, `src/server.ts` or `src/worker.ts`.
+
+None of them counts for a frontend (`react-dom`, `svelte`, `@angular/core` and the like), also when a Node server renders its pages. The last two do not count for a package that is a library (its `package.json` has `exports`, `types`, `files` or `peerDependencies`, for example) or that is built for another runtime (`vite`, `wrangler`, an `index.html`). So a TypeScript library that wraps a database driver is not held to slices and handlers. `--node <package folder>` makes such a package a Node backend.
+
+The root of a workspace (`workspaces`, or a `pnpm-workspace.yaml`) with a Node backend below it counts as a Node backend too, for its lockfile, CI and config files: the `src/` globs of the `node-*` families are left out there.
+
+### Routes
+
+The globs are read from the package folder, so `src/**` means `apps/api/src/**` for the package `apps/api`. A `node-*` family takes the `paths:` of its rule file. Four of them get more files, because a rule is about files its `paths:` does not name: `node-architecture` and `node-isolation` the guard test, `node-persistence` and `node-testing` every code file under `src/`. `core.md` and the `ts-*.md` files have no `paths:`; their globs are in the script. In a package with no `src/` folder the `src/` globs start at the package folder, for code files.
+
+Left out: `node_modules`, `*.tsbuildinfo`, `.claude/worktrees`, and `dist/`, `build/` and `coverage/` directly in a package folder. The report counts the files left out. Deleted files are not routed. With uncommitted changes in scope, a symbolic link and everything below a linked folder is left out and listed as "Symbolic links, skipped", because its target can be outside the repository. In a commit a link is safe: git shows the path it points to. An audit with uncommitted changes stops (exit 2) when the repository's own git configuration defines a filter program other than Git LFS, or an extension of Git LFS, because git would run it to read the working tree: do not change the configuration, and do not commit yourself, because `git add` runs the filter too. Tell the user which filter it is; a user who trusts it commits the changes, and the audit runs with `--head`. Submodules are not looked into: a note names them, in an audit of commits only the changed ones. A file name that is not UTF-8 is named and not audited. An image, font, archive or media file (told by its extension and a NUL byte) is not printed, and a note names it. Every other file is shown as text. In a partial clone (`git clone --filter`) the script stops (exit 2) when contents are missing and prints the `git diff --stat` command that fetches them: run it once, then run the script again. A code file whose comments above the first code say that it is generated is listed as "Generated, skipped" (`isGenerated` in `scripts/changes.mjs` is the one definition for every stack). That holds only when the marker was there before the change. A file that is new, renamed or newly marked is audited, and a note names it, so a change cannot take its own file out of the audit.
+
+| Auditor | Reference | Mostly covers |
+|---|---|---|
+| Core | `core.md` (in `core-kanon`) | every code file, `package.json`, CI workflows |
+| Types | `ts-types.md` (in `typescript-kanon`) | every TypeScript file, `tsconfig*.json` |
+| Tests | `ts-tests.md` (in `typescript-kanon`) | every TypeScript file, for tests and for changes that need one |
+| Design | `ts-design.md` (in `typescript-kanon`) | every TypeScript file |
+| Tooling | `ts-tooling.md` (in `typescript-kanon`) | `package.json`, the lockfile, config files, CI, scripts, imports |
+| Node architecture | `node-architecture.md` (in `node-kanon`) | slices, handlers, entry files, events |
+| Node isolation | `node-isolation.md` (in `node-kanon`) | imports between modules, `index.ts` and `contracts.ts`, the composition root, the guard test |
+| Node HTTP | `node-http.md` (in `node-kanon`) | the HTTP edge, input schemas, mappers, error mapping |
+| Node persistence | `node-persistence.md` (in `node-kanon`) | repositories, queries, transactions, migrations |
+| Node reliability | `node-reliability.md` (in `node-kanon`) | synchronous calls, promises, timeouts, retries, shutdown |
+| Node security | `node-security.md` (in `node-kanon`) | input, secrets, process flags, dependencies, CI |
+| Node testing | `node-testing.md` (in `node-kanon`) | tests, and code that ships with none |
+| Node tooling | `node-tooling.md` (in `node-kanon`) | `tsconfig`, ESM, lint, format, pnpm, version pins |
+
+### Spawn
+
+The script writes one prompt per family to `<scratch>/node/prompts/<family>.md`: the changed files, the shas, the commands that show each file with its path quoted for the shell, the contract verbatim, the framework context, the PR description when there is one, each line behind a `> `, and the rule file verbatim. Spawn one auditor per file, all in one message (up to 13 Agent calls), and set no `model`. Do not paste the file into the call. The prompt of the call is:
+
+```
+Read <scratch>/node/prompts/<family>.md from the first line to the last, in parts if it
+does not fit in one read. It is your whole brief. Do what it says and return only the
+JSON lines it asks for.
+```
+
+The framework context names the packages the files are in and what their paths start from. An auditor of `core` or a `ts-*` family also gets the pack-internal clash list of `node-kanon`'s `SKILL.md`: the rules of these layers that read differently in a Node backend, and the ones that a Node rule reports, so that one problem is not reported under two ids.
+
+### Header notes
+
+When there is a Node run, the last line the script prints holds `--families` and one `--note` per header fact, quoted for the shell. Paste it into the `findings.mjs` call as it is.
+
+A Next.js app at the root is audited with or without `typescript-kanon` and `node-kanon`. When one of them is not installed there is no Node run, and the last line is one `--note` for the Next.js run. It names the packages whose TypeScript and Node rules were not checked. A `package.json` that cannot be read, a skipped symbolic link and a submodule go into a note of the Next.js run too.
 
 ## Conditional families
 
@@ -201,4 +288,4 @@ Pass each Next.js header fact to `scripts/findings.mjs` as its own `--note`, one
 
 ## Collecting the output
 
-Write every auditor's JSON lines to one file (for example `auditor.jsonl`), one object per line, nothing else. A clean auditor's one clean line (`{"clean": true, "family": "<family>"}`) goes into `auditor.jsonl` like any other line. Pass it to `scripts/findings.mjs` with `--references` for the `core-kanon` folder always (the script requires the family `core`), once for the `php-kanon` folder on a PHP framework and, for Laravel or Symfony, once more for the `laravel-kanon` or `symfony-kanon` folder. For Next.js pass `--references` three more times: `nextjs-kanon/references`, `nextjs-kanon/references/add-ons` and `nextjs-kanon/references/overlays`; the script reads only the top-level `.md` files of each folder.
+Write every auditor's JSON lines to one file (for example `auditor.jsonl`), one object per line, nothing else. A clean auditor's one clean line (`{"clean": true, "family": "<family>"}`) goes into `auditor.jsonl` like any other line. Pass it to `scripts/findings.mjs` with `--references` for the `core-kanon` folder always (the script requires the family `core`), once for the `php-kanon` folder on a PHP framework and, for Laravel or Symfony, once more for the `laravel-kanon` or `symfony-kanon` folder. For Next.js pass `--references` three more times: `nextjs-kanon/references`, `nextjs-kanon/references/add-ons` and `nextjs-kanon/references/overlays`; the script reads only the top-level `.md` files of each folder, without `index.md`. For Node pass it twice more: `typescript-kanon/references` and `node-kanon/references`.

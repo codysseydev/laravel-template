@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Write or check template/kanon-phparkitect.php and template/kanon-phpstan.neon.
+"""Write or check template/kanon-phparkitect.php, template/kanon-phpstan.neon and template/kanon-phpstan-rules.php.
 
-Both files are the output of kanon-compile at the commit pinned in template/scripts/rules-manifest.json.
+The three files are the output of kanon-compile at the commit pinned in template/scripts/rules-manifest.json.
 Never edit them by hand. This script holds the rule list and the compile command; the tests and the README
 point here.
 
 Usage: python3 scripts/compile-kanon-checks.py [--check] [--dir <folder>] [--skills <checkout>]
-  (no flag)   rewrite both files from the pinned commit
+  (no flag)   rewrite the files from the pinned commit
   --check     write nothing, exit 1 when a file is missing or differs from what the pin compiles to
-  --dir       folder that holds the two files, default template/
+  --dir       folder that holds the three files, default template/
   --skills    git checkout of the Kanon source repository; KANON_SKILLS_DIR works too. It is used only when it
               has the pinned commit, otherwise the script uses template/.cache/codyssey-skills and fetches the
               commit into it when it is not there yet.
@@ -18,7 +18,7 @@ Needs git, Node 22.18 or a later 22.x, or Node 24.2 or newer (the compiler uses 
 `git archive` of the pin in a temp folder, never from a working tree.
 
 Exit codes:
-  0  both files are what the pin compiles to (with --check), or were written
+  0  the three files are what the pin compiles to (with --check), or were written
   1  a file differs, is missing or does not compile, for example an unknown rule ID or a rule with no verified check.
      The compiler also exits 1 for an error of its own that it reports, such as a file it cannot read or write
   2  the check could not run: no git, no Node, a wrong Node version, a pinned commit that cannot be obtained, a --dir
@@ -37,8 +37,12 @@ NODE_RULE = "Node 22.18 or a later 22.x, or Node 24.2 or newer"
 # The rule list: one entry per generated file. Change it here and regenerate.
 TARGETS = (
     ("phparkitect", "kanon-phparkitect.php", ("ARCH-014", "INT-008", "MD-010")),
-    ("phpstan", "kanon-phpstan.neon", ("AUTH-004", "HTTP-009", "MD-032")),
+    ("phpstan", "kanon-phpstan.neon", ("AUTH-004", "AUTH-005", "HTTP-004", "HTTP-009", "HTTP-018", "MD-001", "MD-002",
+                                       "MD-012", "MD-017", "MD-022", "MD-032", "PERF-003", "PHP-002")),
 )
+# Values for the parameters of those rules (kanon/kanon-compile/phparkitect.json, "params"). The template names its
+# domain events *Event (ClassShapeRules), so MD-022 reads that pattern.
+PARAMS = {"event_class_names": ["*Event"]}
 
 
 class Unavailable(Exception):
@@ -99,7 +103,7 @@ def run(check, directory, given):
         subprocess.run(["tar", "-x", "-C", src], input=archive.stdout, check=True)
         params = os.path.join(tmp, "params.json")
         with open(params, "w", encoding="utf-8") as f:
-            f.write("{}")
+            json.dump(PARAMS, f)
         for tool, name, rules in TARGETS:
             out = os.path.join(os.path.abspath(directory), name)
             cmd = [node, os.path.join(src, COMPILE), tool, "--stack", STACK, "--params", params,
