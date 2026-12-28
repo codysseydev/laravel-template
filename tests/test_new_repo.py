@@ -19,6 +19,8 @@ def make(target, extra=(), name="Sample Product", slug="sample-product"):
     return subprocess.run(
         [sys.executable, SCRIPT, "--name", name, "--slug", slug, "--pitch", "One line.",
          "--target", target, "--date", "2026-11-19", *extra],
+        # git commit starts its maintenance in the background, which still writes when the test deletes the folder.
+        env={**os.environ, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false"},
         capture_output=True, text=True)
 
 
