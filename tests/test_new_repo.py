@@ -168,8 +168,13 @@ class NewRepoTest(unittest.TestCase):
         self.assertEqual(len(set(images)), 1, images)
         workflows = os.path.join(TEMPLATE, ".github", "workflows")
         for name in os.listdir(workflows):
-            self.assertEqual(re.findall(r"php-version: '(.+)'", read(os.path.join(workflows, name))), [images[0][0]], name)
-        self.assertIn(f"new product repository: PHP {images[0][0]}, ", read(os.path.join(REPO, "README.md")))
+            self.assertEqual(re.findall(r"""php-version:\s*['"]?([\w.]+)""", read(os.path.join(workflows, name))), [images[0][0]], name)
+        readme, dockerfile = read(os.path.join(REPO, "README.md")), read(os.path.join(TEMPLATE, "Dockerfile"))
+        self.assertIn(f"new product repository: PHP {images[0][0]}, ", readme)
+        self.assertEqual(re.findall(r"workflows run PHP (\d+\.\d+)", readme), [images[0][0]])
+        # The phpredis notes may go one day. While they are there, they name the image in use.
+        notes = re.findall(r"(\d+\.\d+) images of (?:`serversideup/php` )?(v[\d.]*\d)", readme + dockerfile)
+        self.assertLessEqual(set(notes), set(images))
 
     def test_8_no_private_leftovers(self):
         self.build()
