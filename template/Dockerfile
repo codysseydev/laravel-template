@@ -5,7 +5,9 @@
 # Server Side Up PHP images: https://serversideup.net/open-source/docker-php/
 # Release tags are never rebuilt, so PHP and OS fixes arrive only when the tag is raised.
 # Raise both FROM lines together.
-FROM serversideup/php:8.5-fpm-nginx-alpine-v5.2.9 AS base
+# The 8.6 images of v5.2.9 carry phpredis 6.3.0RC1, a release candidate. That is fine for
+# development and CI. Check `php --ri redis` for a stable version before you deploy this image.
+FROM serversideup/php:8.6-fpm-nginx-alpine-v5.2.9 AS base
 
 USER root
 RUN install-php-extensions pdo_mysql redis intl bcmath pcntl zip opcache
@@ -37,7 +39,7 @@ RUN echo "user = www-data" >> /usr/local/etc/php-fpm.d/docker-php-serversideup-p
 ############################################
 # CLI image (queue worker, scheduler, gates)
 ############################################
-FROM serversideup/php:8.5-cli-alpine-v5.2.9 AS development-cli
+FROM serversideup/php:8.6-cli-alpine-v5.2.9 AS development-cli
 
 USER root
 RUN install-php-extensions pdo_mysql redis intl bcmath pcntl zip opcache
