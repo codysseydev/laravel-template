@@ -11,8 +11,8 @@
          displayDetailsOnTestsThatTriggerWarnings="true"
 >
     <!-- The failOn switches see what reaches PHPUnit. In a test that does not start the application that is
-         everything except deprecations silenced with @. Once Laravel has started, it turns warnings and
-         notices into exceptions, so the test fails anyway, and it drops deprecations, so nobody sees them. -->
+         everything except what is silenced with @. Once Laravel has started, it turns warnings and notices into
+         exceptions, so the test fails anyway, and it drops deprecations, so nobody sees them. -->
     <testsuites>
         <!-- Scans the whole namespace folder, so a new module needs no entry here. -->
         <testsuite name="Modules">
