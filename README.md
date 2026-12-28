@@ -1,6 +1,6 @@
 # Laravel template
 
-Template repository for the software factory. `scripts/new-repo.py` copies `template/` into a new product repository: PHP 8.5, Laravel 13, modules as root namespaces (no `app/` folder), one sample slice, and five gates that run in Docker.
+Template repository for the software factory. `scripts/new-repo.py` copies `template/` into a new product repository: PHP 8.6, Laravel 13, modules as root namespaces (no `app/` folder), one sample slice, and five gates that run in Docker.
 
 ## Prerequisites
 
@@ -50,6 +50,8 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 - Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five. PHPArkitect also runs ARCH-014, INT-008 and MD-010, and PHPStan also runs AUTH-004, AUTH-005, HTTP-004, HTTP-009, HTTP-018, MD-001, MD-002, MD-012, MD-017, MD-022, MD-032, PERF-003 and PHP-002, from the generated `kanon-phparkitect.php`, `kanon-phpstan.neon` and `kanon-phpstan-rules.php` (see "Compiled Kanon checks").
 - Dev stack: `docker-compose.yml` plus `docker-compose.dev.yml` (Traefik, PHP, MySQL 8.4, Redis, Mailpit, queue, scheduler), started with `spin up`. See [Local development with a frontend](#local-development-with-a-frontend).
 - CORS: `config/cors.php` allows the one origin in `FRONTEND_URL` with credentials, so a browser frontend can call `/api`. A bad value stops the app at boot; an empty one allows nothing.
+- PHP: the images and the workflows run PHP 8.6. `composer.json` allows `^8.5`, so the code stays valid on 8.5: PHPStan reads that range and reports syntax that only 8.6 has.
+- Before a product goes live on the image: the 8.6 images of `serversideup/php` v5.2.9 carry phpredis 6.3.0RC1, a release candidate. It is accepted for development and CI. Raise the image tag to one with a stable phpredis first (`php --ri redis` shows the version).
 - GitHub Actions for the five gates.
 - The Kanon skills `laravel-kanon`, `kanon-pr-audit`, `core-kanon` and `php-kanon` in `.claude/skills/`, synced from one pinned commit, and `.ai/kanon.yml` (`mode: canon-first`), which `kanon-pr-audit` reads. `standards-discovery` is not shipped.
 

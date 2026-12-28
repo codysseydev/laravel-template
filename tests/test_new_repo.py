@@ -162,6 +162,15 @@ class NewRepoTest(unittest.TestCase):
         files = json.loads(read(os.path.join(self.repo, "scripts", "rules-manifest.json")))["skills"]["files"]
         return {name.split("/")[0] for name in files}
 
+    def test_7c_images_workflows_and_readme_name_one_php_version(self):
+        images = re.findall(r"^FROM serversideup/php:(\d+\.\d+)-[a-z-]+-(v[\d.]+) AS", read(os.path.join(TEMPLATE, "Dockerfile")), re.M)
+        self.assertEqual(len(images), 2)
+        self.assertEqual(len(set(images)), 1, images)
+        workflows = os.path.join(TEMPLATE, ".github", "workflows")
+        for name in os.listdir(workflows):
+            self.assertEqual(re.findall(r"php-version: '(.+)'", read(os.path.join(workflows, name))), [images[0][0]], name)
+        self.assertIn(f"new product repository: PHP {images[0][0]}, ", read(os.path.join(REPO, "README.md")))
+
     def test_8_no_private_leftovers(self):
         self.build()
         pattern = re.compile(r"codyssey|statamic|lemon|zernio|cloudflare", re.I)
