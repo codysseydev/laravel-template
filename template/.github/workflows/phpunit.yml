@@ -48,7 +48,7 @@ jobs:
         # MySQL's first boot takes about 20 seconds on a cold runner. Failures inside
         # the start period do not count against the retries.
         options: >-
-          --health-cmd="mysqladmin ping"
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
           --health-start-period=60s
           --health-interval=5s
           --health-timeout=5s

@@ -1,6 +1,9 @@
 """Dry run: build sample repositories from the template and inspect them. No Docker needed."""
 import importlib.util, json, os, re, shutil, subprocess, sys, tempfile, unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import git_settings  # turns off the background maintenance of Git
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "new-repo.py")
 TEMPLATE = os.path.join(REPO, "template")
@@ -409,8 +412,7 @@ class NewRepoTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is not on the PATH")
     def test_19b_kanon_pr_audit_accepts_the_product_files(self):
         self.build()
-        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
-               "-c", "maintenance.auto=false", "-c", "gc.auto=0"]
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
         for args in (["init", "--quiet"], ["add", "-A"], ["commit", "--quiet", "-m", "base"]):
             subprocess.run([*git, *args], cwd=self.repo, check=True, capture_output=True)
         head = subprocess.run([*git, "rev-parse", "HEAD"], cwd=self.repo, check=True, capture_output=True,
