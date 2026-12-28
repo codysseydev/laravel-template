@@ -7,6 +7,9 @@ Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
     LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v"""
 import importlib.util, json, os, re, subprocess, sys, tempfile, time, unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import git_settings  # turns off the background maintenance of Git
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "new-repo.py")
 
