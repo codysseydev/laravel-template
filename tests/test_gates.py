@@ -521,26 +521,6 @@ final class OrderWithModelEvent extends Model
     }
 }
 """,
-    "create_orders_table.php": """<?php
-
-declare(strict_types=1);
-
-namespace Breach\\Orders\\Broken;
-
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Support\\Facades\\Schema;
-
-return new class extends Migration
-{
-    public function up(): void
-    {
-        Schema::create('orders', static function (): void {});
-    }
-
-    /** Reverse the migrations. */
-    public function down(): void {}
-};
-""",
     "OrderEventServiceProvider.php": """<?php
 
 declare(strict_types=1);
@@ -706,28 +686,6 @@ final readonly class OrderObserver
     }
 }
 """,
-    "create_orders_table.php": """<?php
-
-declare(strict_types=1);
-
-namespace Breach\\Orders\\Correct;
-
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Support\\Facades\\Schema;
-
-return new class extends Migration
-{
-    public function up(): void
-    {
-        Schema::create('orders', static function (): void {});
-    }
-
-    public function down(): void
-    {
-        Schema::dropIfExists('orders');
-    }
-};
-""",
     "drop_order_notes.php": """<?php
 
 declare(strict_types=1);
@@ -746,7 +704,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Irreversible: the notes are gone, restore them from a backup.
+        // drop() of the notes table cannot be undone. The PERS-001 check reads this reason as code, so it is left out.
     }
 };
 """,
@@ -799,7 +757,6 @@ EXPECTED_PHPSTAN = (
     ("OrderWithRelation.php", "kanon.MD004.1", "MD-004:"),
     ("OrderObserver.php", "kanon.MD008.1", "MD-008:"),
     ("OrderWithModelEvent.php", "kanon.MD008.2", "MD-008:"),
-    ("create_orders_table.php", "kanon.PERS001.1", "PERS-001:"),
     ("OrderEventServiceProvider.php", "kanon.PERS009.1", "PERS-009:"),
 )
 EXPECTED_ARKITECT = (("ARCH-014", "OrderHelper"), ("INT-008", "PaymentGateway"), ("MD-010", "OrderReport"))

@@ -357,17 +357,6 @@ services:
             property: 'with'
         tags:
             - 'phpstan.rules.rule'
-    # PERS-001
-    -
-        class: 'Kanon\PHPStan\EmptyMethodRule'
-        arguments:
-            identifier: 'kanon.PERS001.1'
-            message: 'PERS-001: A migration MUST have a down() that actually reverses it, or a clearly intentional irreversible note.'
-            class: 'Illuminate\Database\Migrations\Migration'
-            method: 'down'
-            commentCounts: true
-        tags:
-            - 'phpstan.rules.rule'
     # PERS-009
     -
         class: 'Kanon\PHPStan\ForbiddenPropertyRule'
