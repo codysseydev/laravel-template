@@ -133,7 +133,7 @@ Verified Kanon checks for the Laravel stack that stay out, and why:
 |---|---|
 | ARCH-001, ARCH-006 | Name `App\` namespaces, which a product does not have. |
 | ARCH-003, ARCH-012 | Need `read_only_namespaces`. The template has no read-only context. |
-| FIL-012 | The rule allows polling when live data is required and justified, which no tool can read, so the check would report a justified widget. The template has no Filament panel. |
+| FIL-012 | The template does not install Filament, so no breaking widget can be shown in a generated project. The rule allows polling that is justified; the check reports such a widget unless it defines its own `getPollingInterval()`. |
 | FIL-013 | Needs `panel_enum_namespaces`. The template has no Filament panel. |
 | MD-021 | Bans class names ending in `Event`. `ClassShapeRules` recognises domain events by that suffix. |
 | MD-023 | Reports an Eloquent model named `*Event` for `casts()`, which MD-001 demands, and `broadcastAs()` and `broadcastWith()` on broadcast events. It can come back when the check has those exemptions. |
