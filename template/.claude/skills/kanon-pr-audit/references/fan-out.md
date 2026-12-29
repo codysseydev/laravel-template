@@ -1,14 +1,14 @@
 # Fan-out
 
-One auditor per applicable family, all spawned in parallel (single message, multiple Agent calls), each a `general-purpose` subagent, once per audit run. Do not isolate them in worktrees: they only read.
+One auditor per applicable family (on Symfony the topic families share auditors, see [Symfony](#symfony)), all spawned in parallel (single message, multiple Agent calls), each a `general-purpose` subagent, once per audit run. Do not isolate them in worktrees: they only read.
 
 Give each auditor these parts. This is the prompt order:
 
-1. the changed-file list relevant to its family (route by the heuristics below; when unsure whether a file belongs to a family, hand it to every family whose row could plausibly match, a clean file costs one read);
-2. the base and head shas, and the instruction to read `<diff> <base>...<head> -- '<file>'` (or `<diff> <base> -- '<file>'` when uncommitted changes are in scope) to see which lines changed, with `<diff>` written out as below. Line numbers in the findings refer to the head version of the file, or the working tree when uncommitted changes are in scope;
+1. the changed-file list relevant to its family (route by the heuristics below; when unsure whether a file belongs to a family, hand it to every family whose row could plausibly match, a clean file costs one read); write `(changed; do not read it)` behind each `pnpm-lock.yaml` and each image except SVG, and only there: `plan.json` holds the names alone;
+2. the base and head shas, and the instruction to read `<diff> <base>...<head> -- '<file>'` (or `<diff> <base> -- '<file>'` when uncommitted changes are in scope) to see which lines changed, with `<diff>` written out as below. Line numbers in the findings refer to the head version of the file, or the working tree when uncommitted changes are in scope. Add this instruction in the same words, for every framework: Read every assigned file in full before you return a line: the whole file at the head version, or its whole diff when only the changed lines matter to your rules. The output of `grep`, `head` or `tail`, and output that was cut off, do not count as reading. When a command's output is cut off, read the rest in parts (`<command> | sed -n '1,400p'`, then `'401,800p'`, and so on) until you have seen the last line. Files that your list tells you not to read are the only exception.
 3. the contract in `auditor-contract.md`, verbatim;
 4. when the framework's section below defines a framework-context block, that block (Laravel, Symfony and plain PHP define none, so their prompts have no such block), and the PR description when the section says to pass it;
-5. the full verbatim text of ONLY its own family's reference file, not the others (read it yourself and inline it in the prompt, so the auditor cites the actual rule, not a paraphrase). The rule file comes last: the contract says it follows the brief.
+5. the full verbatim text of ONLY its own family's reference file, not the others (read it yourself and inline it in the prompt, so the auditor cites the actual rule, not a paraphrase). The rule file comes last: the contract says it follows the brief. An auditor with several families gets the block of "An auditor with several families" and then the file of each of its families, and of no other.
 
 For `node` a script puts these parts together: see the Node section.
 
@@ -18,7 +18,7 @@ For `node` a script puts these parts together: see the Node section.
 git --no-pager --literal-pathspecs -c core.fsmonitor=false -c safe.bareRepository=explicit diff --no-ext-diff --no-textconv --submodule=short --ignore-submodules=dirty --text
 ```
 
-Reference files live in the `references/` folder of `core-kanon` (`core.md`, the language-agnostic rules, for every framework), `php-kanon` (`php-core.md`, `reliability.md`), `laravel-kanon` (every other family except `symfony`) and `symfony-kanon` (`symfony.md`), and for Next.js in `nextjs-kanon/references/` (the seven core files), `nextjs-kanon/references/add-ons/` and `nextjs-kanon/references/overlays/`; for Node in `typescript-kanon/references/` (the four `ts-*.md` files) and `node-kanon/references/` (the eight `node-*.md` files). They sit next to this skill: `.claude/skills/` in a project install, `~/.claude/skills/` in a global install.
+Reference files live in the `references/` folder of `core-kanon` (`core.md`, the language-agnostic rules, for every framework), `php-kanon` (`php-core.md`, `reliability.md`), `laravel-kanon` (every other family except the `symfony-*` ones) and `symfony-kanon` (the 12 `symfony-*.md` topic files), and for Next.js in `nextjs-kanon/references/` (the seven core files), `nextjs-kanon/references/add-ons/` and `nextjs-kanon/references/overlays/`; for Node in `typescript-kanon/references/` (the four `ts-*.md` files) and `node-kanon/references/` (the eight `node-*.md` files). They sit next to this skill: `.claude/skills/` in a project install, `~/.claude/skills/` in a global install.
 
 **The core layer.** `core.md` holds the active catalog entries of scope `language-agnostic`, each under its own ID (`PHP-055`, `DESIGN-011`), and the other reference files do not carry them. Every framework gets a `core` auditor, in the framework's table below, and `core` is a family of every framework in `--families`. A rule in `core.md` is worded in the terms of the language it came from; the auditor reads it for the principle and cites the ID.
 
@@ -46,11 +46,37 @@ Reference files live in the `references/` folder of `core-kanon` (`core.md`, the
 | Auditor | Reference | Mostly covers |
 |---|---|---|
 | Core | `core.md` (in `core-kanon`) | every changed PHP file, production code and tests |
-| Symfony | `symfony.md` (in `symfony-kanon`) | controllers, services, Messenger message handlers, console commands, `services.yaml`, bundle config |
+| Dependency injection | `symfony-di.md` (in `symfony-kanon`) | services, handlers, controllers and entities that read the container, the clock, the environment or a cache; `config/`, `services.yaml`, `composer.json`, CI workflow files |
+| Messenger | `symfony-messenger.md` (in `symfony-kanon`) | commands, queries, events, handlers, listeners, mail, slice layout and naming, transactions, form types that write an entity, `messenger.yaml`, `framework.yaml` |
+| Controllers | `symfony-controllers.md` (in `symfony-kanon`) | `*Controller`, route attributes and route files |
+| HTTP API | `symfony-http-api.md` (in `symfony-kanon`) | `*Controller`, `*Request`, `*Resource`, product exceptions, form types, route files, webhooks, rate limits (`rate_limiter.yaml`, `framework.yaml`), OpenAPI attributes |
+| Authorization | `symfony-authorization.md` (in `symfony-kanon`) | voters, `*Controller`, message handlers, `security.yaml`, anything that reads the acting user |
+| Domain model | `symfony-domain.md` (in `symfony-kanon`) | entities, value objects, enums, domain services, handlers, exceptions, read models |
+| Persistence | `symfony-persistence.md` (in `symfony-kanon`) | repositories, entities and other Doctrine mappings, migrations, `doctrine.yaml`, classes that use the entity manager or DBAL |
+| Integrations | `symfony-integrations.md` (in `symfony-kanon`) | gateways, HTTP clients, vendor SDK usage, decoded external payloads, config values as constructor parameters |
+| Console and scheduling | `symfony-console.md` (in `symfony-kanon`) | console commands, schedules, messages and events, handlers, controllers and listeners that call an external system, transports and their retry settings (`messenger.yaml`, `framework.yaml`) |
+| Performance | `symfony-performance.md` (in `symfony-kanon`) | DQL, query-builder and DBAL queries, association loading, filtering of loaded rows |
+| Isolation | `symfony-isolation.md` (in `symfony-kanon`) | every changed PHP file in a module: imports, associations and table access across modules, application boundaries, `modules.php` |
+| Testing | `symfony-testing.md` (in `symfony-kanon`) | tests and test factories, plus changed behavior that shipped with no test |
 | PHP core | `php-core.md` (in `php-kanon`) | every changed PHP file, production code and tests |
 | Reliability | `reliability.md` (in `php-kanon`) | batch imports, bulk handlers, console commands that process many rows; only when the diff touches batch or bulk processing |
 
-The framework-agnostic rules in `php-core.md` and `reliability.md` apply to Symfony code; `symfony.md` points at them where a Symfony form of a rule exists.
+The rows say which family a file belongs to. They do not say who reads it: the 12 `symfony-*` topic families share auditors, because each auditor pays for its start and for every file it reads. Route every changed file to its families by the table first, then count the changed files that got at least one topic family, also `composer.json`, configuration and CI workflow files:
+
+- Up to 5 changed files: one auditor takes every topic family that a file was routed to.
+- More: one auditor per group below, with those families of the group that a file was routed to. Spawn none for a group without one.
+
+| Auditor | Families |
+|---|---|
+| Group 1 | `symfony-isolation`, `symfony-di` |
+| Group 2 | `symfony-controllers`, `symfony-http-api`, `symfony-authorization` |
+| Group 3 | `symfony-persistence`, `symfony-performance`, `symfony-domain` |
+| Group 4 | `symfony-messenger`, `symfony-console`, `symfony-integrations` |
+| Group 5 | `symfony-testing` |
+
+An auditor gets every file of all its families and checks each file against all of them, also against a family that the file was not routed to. It gets no rules of a family that no file was routed to, and that family is not in `--families`: it was not audited. Core, PHP core, Reliability and a runtime family keep an auditor each. The groups and the 5 are the `groups` entry of `kanon-codebase-audit/references/family-routes.json`, which the codebase audit reads; a test keeps the two equal.
+
+The framework-agnostic rules in `php-core.md` and `reliability.md` apply to Symfony code; the `symfony-*.md` files point at them where a Symfony form of a rule exists.
 
 ## Plain PHP
 
@@ -137,11 +163,11 @@ The Next.js `--note` lines (below) name the add-ons and overlay that applied, ea
 Read two stack facts from `next.config.*` at the audited head (`git ls-files -- ':(top)next.config.*'` finds it and prints its path relative to the current folder, which is the repo root only because the call opens with the `cd`; `git show '<head>:<path>'` reads it, or the working-tree file when uncommitted changes are in scope):
 
 - **Cache Components** is on only when `cacheComponents` is set to `true`; otherwise off.
-- **React Compiler** is on only when `reactCompiler` is set (to `true` or an options object); otherwise off.
+- **React Compiler** is on only when `reactCompiler` is set (to `true` or an options object); otherwise off. With `compilationMode: 'annotation'` it compiles only functions marked `"use memo"`, so it counts as off.
 
 No rule id covers these settings themselves, so a repo with `cacheComponents: true` gets no finding for that line, only the header note.
 
-A rule entry may carry a `condition` in the catalog (`kanon/catalog/<family>.json`), rendered as a `- Condition:` sub-bullet in the rule file. For each entry of an applicable rule file that has one, decide from the stack facts whether it holds ("Cache Components is off" holds when `cacheComponents` is not `true`; "the React Compiler is on" holds when `reactCompiler` is set). An entry whose condition does not hold goes to the header as "Not applied (condition)" with the setting found, for example `DATA-001 (cacheComponents: true)`, and the auditors are told to report nothing under it. An entry whose condition holds is audited as usual and is not listed. When a condition names only part of an entry ("the `Suspense` half"), the entry is listed and the auditors are told which part to skip.
+A rule entry may carry a `condition` in the catalog (`kanon/catalog/<family>.json`), rendered as a `- Condition:` sub-bullet in the rule file. For each entry of an applicable rule file that has one, decide from the stack facts whether it holds ("Cache Components is off" holds when `cacheComponents` is not `true`; "the React Compiler is on" holds when `reactCompiler` is set and its `compilationMode` is not `'annotation'`). An entry whose condition does not hold goes to the header as "Not applied (condition)" with the setting found, for example `DATA-001 (cacheComponents: true)`, and the auditors are told to report nothing under it. An entry whose condition holds is audited as usual and is not listed. When a condition names only part of an entry ("the `Suspense` half"), the entry is listed and the auditors are told which part to skip.
 
 ### Route each changed file
 
@@ -210,7 +236,7 @@ Pass each Next.js header fact to `scripts/findings.mjs` as its own `--note`, one
 - `Not applied (condition): <id (setting found)>, ... | none`
 - `Unreviewed (no applicable rule file matches): <files> | none`
 - `Applicable, not audited (no files routed): <rule files> | none`
-- `Generated, skipped: <files>` and `Marked as generated in this change, so not left out for it: <files>`, as `scripts/changes.mjs` printed them; no line when it printed none
+- `Generated, skipped: <files>`, `Marked as generated in this change, so not taken out for it; whether an auditor reads it depends on the stack: <files>` and `Marked as generated, in a place where the comment does not count, so not taken out for it; whether an auditor reads it depends on the stack: <files>`, as `scripts/changes.mjs` printed them; no line when it printed none
 
 ## Node
 
@@ -223,7 +249,9 @@ Each changed file belongs to the nearest folder above it that has a `package.jso
 | The package | Is taken as | Gets |
 |---|---|---|
 | lists `next` | Next.js | nothing here; the Next.js audit reads the app at the repo root |
-| lists `nuxt` or `vue` | Vue | nothing: this audit does not know Vue yet |
+| lists `nuxt` (and is not a module, see below) | Nuxt | nothing in the Node run; the Nuxt run audits it |
+| lists `vue` (and is not a library, see below) | Vue | nothing in the Node run; see the Vue plan |
+| lists `nuxt` below version 4, or `vue` below version 3 | Nuxt 3 or older, Vue 2 | nothing: not audited |
 | lists `@nestjs/core` | NestJS | nothing: the audit does not read the rules of `nestjs-kanon` yet (#289) |
 | shows a sign of a Node backend | Node backend | `core`, the four `ts-*` families, the eight `node-*` families |
 | holds a TypeScript file | TypeScript only | `core` and the four `ts-*` families |
@@ -279,13 +307,74 @@ When there is a Node run, the last line the script prints holds `--families` and
 
 A Next.js app at the root is audited with or without `typescript-kanon` and `node-kanon`. When one of them is not installed there is no Node run, and the last line is one `--note` for the Next.js run. It names the packages whose TypeScript and Node rules were not checked. A `package.json` that cannot be read, a skipped symbolic link and a submodule go into a note of the Next.js run too.
 
+## Vue and Nuxt
+
+`scripts/node-packages.mjs --framework vue` (or `nuxt`) plans the run of the Vue (or Nuxt) apps. It reads the packages as the Node section says. A `package.json` that lists `nuxt` is a Nuxt app, one that lists `vue` is a Vue app (a range it can read decides: `vue` below 3 and `nuxt` below 4 are not audited; `catalog:` and other values it cannot read count as current). A package that names `nuxt` or `vue` in `peerDependencies` is a Nuxt module or layer, or a Vue library, even when `devDependencies` repeats it for its tests. It is not an app, so no app rule applies; the Node run takes it as TypeScript only.
+
+| Auditor | Reference | Mostly covers |
+|---|---|---|
+| Core | `core.md` (in `core-kanon`) | every code file, `.vue` files, `package.json`, CI workflows |
+| Types, Tests, Design, Tooling | the four `ts-*.md` files (in `typescript-kanon`) | as in Node, `.ts` and `.tsx` files only |
+| each family of `vue-kanon` that holds a rule | `vue-*.md` | the `paths:` of its file |
+| each family of `nuxt-kanon` that holds a rule (Nuxt run) | `nuxt-*.md` | the `paths:` of its file |
+
+No family of `vue-kanon` or `nuxt-kanon` holds a rule yet (their entries are candidates, which the reference files do not show), so the last two rows are empty and `FRAMEWORK_FAMILIES.vue` and `.nuxt` list `core` and the four `ts-*` families only. A family joins the lists, and gets its auditor, in the pull request that makes its first rule active.
+
+A reference file without a rule is never audited and not in `--families`. While any family has none, every Vue or Nuxt run carries one note, `Not covered: the Vue rules of <n> of <m> families, which hold no active rule yet.`, and names the first ten `.vue` files, which only `core` reads (the `ts-*` rules name `.ts` and `.tsx` files). The files each such family would read are in `plan.json` (`not_covered`), never in a note. `findings.mjs` adds a clause to the verdict when a note starts with `Not covered`.
+
+Invariant: every changed file of a repository is read by a run (`node`, `nextjs`, `vue`, `nuxt` or the PHP run) or named in a Vue or Nuxt note as not read by them, and that note reaches a verdict. Exactly one plan prints the notes about files no Vue or Nuxt run reads: the Vue plan when the repository has a Vue or Vue 2 package, otherwise the Nuxt plan when it has a Nuxt or Nuxt 3 package. A repository with neither is planned as before. In a Vue or Nuxt plan, a package that is not audited, an unreadable `package.json`, a symbolic link, a submodule and a file name that is not UTF-8 start with `Not covered` as well. Every Vue or Nuxt plan with no run, the one that names the files or not, prints its `Not covered` notes under `Argument for findings.mjs in another run:`, to be passed to the `findings.mjs` call of a run that exists (Nuxt, Vue, Node, Next.js or PHP). A version range is read for the newest major it allows (`>= 2` and `> 2` allow 3 and later); a range or a token that cannot be read counts as current.
+
+The plan also names, in `Not covered: no Vue or Nuxt run reads these changed files (a Node, Next.js or PHP run reads only those its rule families cover)`, every changed file that no Vue or Nuxt run reads, whatever its type (ten names at most, and the total): packages that are NestJS, a Next.js app below the root, Vue 2, Nuxt 3, with no TypeScript file, or Node or TypeScript beside a root `composer.json`, and files outside every package.
+
+In a repo with a root `composer.json` the PHP run is planned as before and keeps every file it audits. The Vue run reads every changed file of the package that one of its families routes, and names the others (`*.php` files among them) as left to the PHP run. It does not claim that the PHP run reads them: what the PHP run reads is in its own section.
+
+Left out, counted and reported as in Node: `node_modules`, `*.tsbuildinfo`, `.claude/worktrees`, and `dist/`, `build/` and `coverage/` directly in a package folder. Nuxt output folders (`.nuxt`, `.output`) are not listed apart: they are not committed in a Nuxt app and a file in them is a `core` file like any other.
+
+Limits, not built: the Next.js report, like the Node report, names a Vue package as not audited ("see the Vue plan"); a package of a run whose skill is missing (a workspace root with TypeScript files, vue-kanon missing) counts all its files and says the Vue run did not check them, although the Node run checked the TypeScript rules there; the Node report of a repository with a Node and a Vue package still names the Vue package as not audited ("see the Vue plan"), which says it was not audited by that run; a Nuxt module template that lists `nuxt` in `devDependencies` only (no `peerDependencies`) is audited as an app; a package whose `start` script runs `node server.js` and lists `vue` is a Vue app; a change that only deletes files is not routed (the same as in the Node run); `.nuxt` and `.output` are not skipped, they are not committed.
+
+The prompts, and the line to copy that the script prints right after the run line, are the Node ones with the framework context of `Vue` or `Nuxt`; spawn the auditors as in "Spawn" above with `<scratch>/vue/prompts` or `<scratch>/nuxt/prompts`.
+
+## An auditor with several families
+
+An auditor that takes two or more families gets this block after the contract (and after the framework-context block, when there is one), with the names filled in. The contract stays as it is. Then come the rule files, each verbatim behind a line `Rule file: <family>.md`. An auditor with one family gets neither the block nor that line.
+
+```
+You audit several families in this run: <family>, <family>. Their rule files follow,
+each behind a line that names it. Where the brief says "ONE family" or "your rule
+file", it means all of these families and files.
+- Check every assigned file against the rules of every family above, also when the
+  file seems to belong to one of them only.
+- This replaces the last point of the brief, the one clean line that stands alone:
+  answer for each family, with the finding lines of its rules or with its own line
+  {"clean": true, "family": "<family>"}. The clean line of one family may stand next to
+  the findings of another, never next to a finding of its own family.
+- Where the brief names the testing auditor, that is you when symfony-testing is in the
+  list above: code without a test is then yours to report. When it is not, leave it out.
+  A test or a check that a rule of one of your families itself demands is not meant
+  here: its breach stays yours, whoever has symfony-testing.
+- A lane note that gives a case to another family above does not take it away from you:
+  report the case once, under the rule that the note names.
+```
+
+Findings need nothing else: a finding takes its family from its rule ID. In `plan.json` give each family of the auditor the whole file list of that auditor, and pass the same transcript once for each of its families. `--families` lists the families, not the auditors. When an auditor answered for only some of its families, `findings.mjs` names the missing ones on stderr, in a note and in the verdict line: re-prompt that one auditor for them, add its lines and run the script again.
+
+A missing test is reported by the auditor that has `symfony-testing`. When none has it, nobody has that task in this audit, and `symfony-testing` is not in `--families`.
+
 ## Conditional families
 
 - Filament: skip unless the diff touches Filament code.
 - Reliability: skip unless the diff touches batch or bulk processing.
 - Skip any other family only when no changed file plausibly matches its row.
-- Pass the families you spawned to `scripts/findings.mjs` as `--families`; the report lists them.
+- Pass the families you spawned auditors for to `scripts/findings.mjs` as `--families`, each family by its own name also when several share an auditor; the report lists them.
+
+## Checking what the auditors were shown
+
+A report without a finding for a file reads as "this file is clean", so the audit counts what each auditor never saw. `scripts/shown-lines.mjs` (SKILL.md step 5) compares the added lines of each auditor's files with the tool results in its transcript. It needs a plan, `{"families": {"<family>": ["<file>", ...]}}` with the changed files exactly as you handed them out: write it to `<scratch>/plan.json` when you spawn the auditors. For Node, `<scratch>/node/plan.json` is that file already. The script prints counts and file names and no other text, because a transcript holds whatever the auditor read. Do not open a transcript yourself.
 
 ## Collecting the output
 
-Write every auditor's JSON lines to one file (for example `auditor.jsonl`), one object per line, nothing else. A clean auditor's one clean line (`{"clean": true, "family": "<family>"}`) goes into `auditor.jsonl` like any other line. Pass it to `scripts/findings.mjs` with `--references` for the `core-kanon` folder always (the script requires the family `core`), once for the `php-kanon` folder on a PHP framework and, for Laravel or Symfony, once more for the `laravel-kanon` or `symfony-kanon` folder. For Next.js pass `--references` three more times: `nextjs-kanon/references`, `nextjs-kanon/references/add-ons` and `nextjs-kanon/references/overlays`; the script reads only the top-level `.md` files of each folder, without `index.md`. For Node pass it twice more: `typescript-kanon/references` and `node-kanon/references`.
+Write every auditor's JSON lines to one file (for example `auditor.jsonl`), one object per line, nothing else. A clean auditor's one clean line (`{"clean": true, "family": "<family>"}`) goes into `auditor.jsonl` like any other line.
+
+Before the lines of each auditor write one line with the families it has, `{"auditor": ["<family>", ...]}`. Write it also for an auditor that sent nothing: when the file has one such line, each family of `--families` must stand in one, or the script stops and names the missing families. Put a line that you forgot above the answer of its auditor, never at the end of the file: what that auditor sent would then still count for the auditor above it. An auditor can cite a rule of another family; with this line the script does not take that finding as the answer of the auditor that has the family. The finding itself stands. No family stands in two such lines, and what a re-prompted auditor adds goes below its own line. Only you write such a line: drop one that an auditor sent. A file without any is read as before, and then a finding counts as an answer whoever sent it.
+
+Pass the file to `scripts/findings.mjs` with `--references` for the `core-kanon` folder always (the script requires the family `core`), once for the `php-kanon` folder on a PHP framework and, for Laravel or Symfony, once more for the `laravel-kanon` or `symfony-kanon` folder. For Next.js pass `--references` three more times: `nextjs-kanon/references`, `nextjs-kanon/references/add-ons` and `nextjs-kanon/references/overlays`; the script reads only the top-level `.md` files of each folder, without `index.md`. For Node pass it twice more: `typescript-kanon/references` and `node-kanon/references`.

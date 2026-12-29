@@ -1,7 +1,7 @@
 """Gate run: generate repositories whose namespaces sort before and after Illuminate, Framework and
 Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each. Then generate a
 fourth repository with a breaking class per compiled Kanon rule and assert that PHPArkitect and PHPStan
-report each rule.
+report each rule and leave the correct spellings alone.
 
 Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
     LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v"""
@@ -441,6 +441,292 @@ final class ExchangeRates
     }
 }
 """,
+    "broken-routes.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Support\\Facades\\Route;
+
+Route::get('orders/{order}', ShowOrderController::class)->middleware('abilities:orders.read');
+Route::get('orders', ListOrdersController::class)->middleware(['auth', 'ability:orders.read,orders.write']);
+""",
+    "WriteOrderHandler.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Http\\Request;
+
+final readonly class WriteOrderHandler
+{
+    public function handle(ShowOrderRequest $input, Request $request, OrderWithCasts $order): void
+    {
+        OrderWithCasts::query()->create($input->validated());
+        $order->update($request->all());
+        $order->fill([...$input->validated(), 'status' => 'open']);
+    }
+}
+""",
+    "OrderWithRelation.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
+
+final class OrderWithRelation extends Model
+{
+    /** @return HasMany<OrderWithCasts, $this> */
+    public function lines()
+    {
+        return $this->hasMany(OrderWithCasts::class);
+    }
+}
+""",
+    "OrderObserver.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+final readonly class OrderObserver
+{
+    public function saved(OrderWithCasts $order): void
+    {
+        $order->setAttribute('total', 0);
+        $order->save();
+    }
+}
+""",
+    "OrderWithModelEvent.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Database\\Eloquent\\Model;
+
+final class OrderWithModelEvent extends Model
+{
+    protected static function booted(): void
+    {
+        self::created(function (self $order): void {
+            $order->save();
+        });
+    }
+}
+""",
+    "OrderEventServiceProvider.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Broken;
+
+use Illuminate\\Foundation\\Support\\Providers\\EventServiceProvider;
+
+final class OrderEventServiceProvider extends EventServiceProvider
+{
+    /** @var array<string, list<string>> */
+    protected $listen = [OrderPlacedEvent::class => [OrderReport::class]];
+}
+""",
+}
+
+# Correct spellings of the rules whose check follows a value, a comment or a type. No Kanon check may report them.
+CORRECT_CLASSES = {
+    "correct-routes.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+use Illuminate\\Support\\Facades\\Route;
+
+Route::get('orders/{order}', FindOrderController::class)->middleware('abilities:'.OrderAbility::READ);
+Route::get('orders', FindOrderController::class)->middleware(['auth', sprintf('ability:%s,%s', OrderAbility::READ, OrderAbility::WRITE)]);
+Route::get('order-counts', FindOrderController::class)->middleware('throttle:60,1');
+""",
+    "OrderAbility.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+final readonly class OrderAbility
+{
+    public const string READ = 'orders.read';
+
+    public const string WRITE = 'orders.write';
+}
+""",
+    "FindOrderController.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+use Illuminate\\Http\\Response;
+
+final readonly class FindOrderController
+{
+    public function __invoke(int $order): Response
+    {
+        return new Response((string) $order);
+    }
+}
+""",
+    "WriteOrderHandler.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+use Breach\\Orders\\Broken\\ShowOrderRequest;
+use Illuminate\\Http\\Request;
+
+final readonly class WriteOrderHandler
+{
+    public function handle(ShowOrderRequest $input, Request $request, Order $order, OrderArchive $archive): void
+    {
+        Order::query()->create(['title' => $input->validated('title'), 'address' => $request->input('address')]);
+        $order->update($request->only(['title']));
+        $order->fill(['title' => $request->string('title')->toString(), ...['status' => 'open']]);
+        $archive->create($input->validated());
+        $archive->update($request->all());
+    }
+}
+""",
+    "OrderArchive.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+final readonly class OrderArchive
+{
+    /** @param array<array-key, mixed> $input */
+    public function create(array $input): int
+    {
+        return count($input);
+    }
+
+    /** @param array<array-key, mixed> $input */
+    public function update(array $input): int
+    {
+        return count($input);
+    }
+}
+""",
+    "Order.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+use Illuminate\\Database\\Eloquent\\Builder;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
+use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
+
+final class Order extends Model
+{
+    /** @return HasMany<self, $this> */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(self::class);
+    }
+
+    /** @return BelongsTo<self, $this> */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class);
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function openOrders($query)
+    {
+        return $query->where('status', 'open');
+    }
+
+    protected static function booted(): void
+    {
+        self::saving(function (self $order): void {
+            $order->setAttribute('total', 0);
+        });
+        self::created(fn (self $order): bool => (new self)->save());
+    }
+}
+""",
+    "OrderObserver.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+final readonly class OrderObserver
+{
+    public function saving(Order $order): void
+    {
+        $order->setAttribute('total', 0);
+    }
+
+    public function created(Order $order): void
+    {
+        $line = new Order;
+        $line->setAttribute('parent_id', $order->getKey());
+        $line->save();
+    }
+}
+""",
+    "drop_order_notes.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+use Illuminate\\Database\\Migrations\\Migration;
+use Illuminate\\Support\\Facades\\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::drop('order_notes');
+    }
+
+    public function down(): void
+    {
+        // drop() of the notes table cannot be undone. The PERS-001 check reads this reason as code, so it is left out.
+    }
+};
+""",
+    "OrdersServiceProvider.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Correct;
+
+use Breach\\Orders\\Broken\\OrderPlacedEvent;
+use Breach\\Orders\\Broken\\OrderReport;
+use Illuminate\\Contracts\\Events\\Dispatcher;
+use Illuminate\\Support\\ServiceProvider;
+
+final class OrdersServiceProvider extends ServiceProvider
+{
+    public function boot(Dispatcher $events): void
+    {
+        $events->listen(OrderPlacedEvent::class, OrderReport::class);
+    }
+}
+""",
 }
 
 # Every compiled PHPStan rule needs a breaking class above. One entry per file and identifier; a rule with sub-checks
@@ -463,6 +749,15 @@ EXPECTED_PHPSTAN = (
     ("OrderPlacedEvent.php", "kanon.MD022.1", "MD-022:"),
     ("OrderWithEagerLoad.php", "kanon.PERF003.1", "PERF-003:"),
     ("ExchangeRates.php", "kanon.PHP002.1", "PHP-002:"),
+    ("broken-routes.php", "kanon.AUTH006.1", "AUTH-006:"),
+    ("broken-routes.php", "kanon.AUTH006.2", "AUTH-006:"),
+    ("WriteOrderHandler.php", "kanon.HTTP015.1", "HTTP-015:"),
+    ("WriteOrderHandler.php", "kanon.HTTP015.2", "HTTP-015:"),
+    ("WriteOrderHandler.php", "kanon.HTTP015.3", "HTTP-015:"),
+    ("OrderWithRelation.php", "kanon.MD004.1", "MD-004:"),
+    ("OrderObserver.php", "kanon.MD008.1", "MD-008:"),
+    ("OrderWithModelEvent.php", "kanon.MD008.2", "MD-008:"),
+    ("OrderEventServiceProvider.php", "kanon.PERS009.1", "PERS-009:"),
 )
 EXPECTED_ARKITECT = (("ARCH-014", "OrderHelper"), ("INT-008", "PaymentGateway"), ("MD-010", "OrderReport"))
 
@@ -474,14 +769,14 @@ def output_of(run):
 
 
 def phpstan_findings(run):
-    """The findings in PHPStan's JSON report: {file name: [(identifier, message, line)]}. Fails with the whole output
+    """The findings in PHPStan's JSON report: {folder/file name: [(identifier, message, line)]}. Fails with the whole output
     when there is no such report, for example because PHPStan crashed."""
     found = {}
     try:
         report = json.loads(run.stdout[run.stdout.index("{"):])
         for path, entry in report["files"].items():
             for m in entry["messages"]:
-                found.setdefault(os.path.basename(path), []).append((m.get("identifier"), m["message"], m["line"]))
+                found.setdefault("/".join(path.split("/")[-2:]), []).append((m.get("identifier"), m["message"], m["line"]))
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise AssertionError(f"PHPStan printed no report with findings per file ({e!r}): {output_of(run)}") from e
     return found
@@ -496,7 +791,7 @@ class PhpstanFindingsTest(unittest.TestCase):
     def test_findings_are_read_after_other_output(self):
         run = self.run_of("Note: Using configuration file\n" + json.dumps({"files": {"/app/Orders/A.php": {"messages": [
             {"message": "AUTH-004: no abort", "line": 9, "identifier": "kanon.AUTH004.1"}, {"message": "Other", "line": 3}]}}}))
-        self.assertEqual({"A.php": [("kanon.AUTH004.1", "AUTH-004: no abort", 9), (None, "Other", 3)]}, phpstan_findings(run))
+        self.assertEqual({"Orders/A.php": [("kanon.AUTH004.1", "AUTH-004: no abort", 9), (None, "Other", 3)]}, phpstan_findings(run))
 
     def test_output_that_is_no_report_shows_what_the_tool_printed(self):
         for stdout in ("", "Segmentation fault", "in {closure}() on line 3", '{"files": {"a.php"', '{"totals": {}}',
@@ -526,11 +821,11 @@ class KanonCompiledChecksTest(unittest.TestCase):
             made = subprocess.run([sys.executable, SCRIPT, "--name", NS, "--slug", "breach", "--pitch", "Breach proof.",
                                    "--target", repo, "--modules", "Orders"], capture_output=True, text=True)
             self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
-            folder = os.path.join(repo, NS, "Orders", "Broken")
-            os.makedirs(folder)
-            for name, text in BREAKING_CLASSES.items():
-                with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
-                    f.write(text)
+            for folder, classes in (("Broken", BREAKING_CLASSES), ("Correct", CORRECT_CLASSES)):
+                os.makedirs(os.path.join(repo, NS, "Orders", folder))
+                for name, text in classes.items():
+                    with open(os.path.join(repo, NS, "Orders", folder, name), "w", encoding="utf-8") as f:
+                        f.write(text)
             try:
                 for section, step, command in parse_recipe(os.path.join(repo, ".factory", "recipe.yml")):
                     if section == "setup":
@@ -563,13 +858,19 @@ class KanonCompiledChecksTest(unittest.TestCase):
             for item in items:
                 print(f"{name}:{item[2]} {item[0]} {item[1][:90]}")
         for name, identifier, prefix in EXPECTED_PHPSTAN:
-            items = found.get(name, [])
+            items = found.get(f"Broken/{name}", [])
             carrying = [i for i in items if i[0] == identifier]
             self.assertTrue(carrying, f"{name}: {items}\n{output_of(phpstan)}")
             self.assertTrue(any(prefix in i[1] for i in carrying), f"{name}: {items}\n{output_of(phpstan)}")
+        # no Kanon check reports a correct spelling, in either tool
+        self.assertEqual([], [(path, i) for path, items in found.items() for i in items
+                              if path.startswith("Correct/") and (i[0] or "").startswith("kanon.")])
+        for cls, body in blocks.items():
+            if cls.startswith(f"{NS}\\Orders\\Correct\\"):
+                self.assertNotRegex(body, r"because [A-Z]+-\d+:", cls)
         # the clash fixed upstream: abort(403) in a controller is AUTH-004 only, abort() in a handler is MD-032 only
-        self.assertFalse(any((i[0] or "").startswith("kanon.MD032") for i in found["ForbiddenController.php"]))
-        self.assertFalse(any((i[0] or "").startswith("kanon.AUTH004") for i in found["CancelOrderHandler.php"]))
+        self.assertFalse(any((i[0] or "").startswith("kanon.MD032") for i in found["Broken/ForbiddenController.php"]))
+        self.assertFalse(any((i[0] or "").startswith("kanon.AUTH004") for i in found["Broken/CancelOrderHandler.php"]))
 
 
 class CompiledRulesHaveBreachesTest(unittest.TestCase):
