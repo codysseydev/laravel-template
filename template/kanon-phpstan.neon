@@ -171,6 +171,24 @@ services:
             method: 'authorize'
         tags:
             - 'phpstan.rules.rule'
+    # AUTH-006
+    -
+        class: 'Kanon\PHPStan\MiddlewareLiteralRule'
+        arguments:
+            identifier: 'kanon.AUTH006.1'
+            message: 'AUTH-006: Capability-gated endpoints MUST use ability middleware with a typed constant (''abilities:''.PublishingAbility::NAME), never a string literal. A Gate ability checked in a Form Request''s authorize() MUST also be named by a typed constant ($this->user()->can(FrontDeskAbility::CHECK_IN)), never a string literal.'
+            prefix: 'abilities:'
+        tags:
+            - 'phpstan.rules.rule'
+    # AUTH-006
+    -
+        class: 'Kanon\PHPStan\MiddlewareLiteralRule'
+        arguments:
+            identifier: 'kanon.AUTH006.2'
+            message: 'AUTH-006: Capability-gated endpoints MUST use ability middleware with a typed constant (''abilities:''.PublishingAbility::NAME), never a string literal. A Gate ability checked in a Form Request''s authorize() MUST also be named by a typed constant ($this->user()->can(FrontDeskAbility::CHECK_IN)), never a string literal.'
+            prefix: 'ability:'
+        tags:
+            - 'phpstan.rules.rule'
     # HTTP-004
     -
         class: 'Kanon\PHPStan\ParameterTypeRule'
@@ -183,6 +201,33 @@ services:
             type: 'Illuminate\Database\Eloquent\Model'
             unlessAttribute: 'Illuminate\Contracts\Container\ContextualAttribute'
             butNotAttribute: 'Illuminate\Container\Attributes\RouteParameter'
+        tags:
+            - 'phpstan.rules.rule'
+    # HTTP-015
+    -
+        class: 'Kanon\PHPStan\ValidatedIntoWriteRule'
+        arguments:
+            identifier: 'kanon.HTTP015.1'
+            message: 'HTTP-015: A whole input array MUST NOT be passed or spread into create(), update() or fill(); the handler MUST list the columns it writes. A whole input array is validated(), $request->all() or $request->input() without a key, or any array taken out of the input by a key ($request->input(''order''), $request->only([''order''])[''order'']). Not a violation: one field for one listed column (''title'' => $request->input(''title'')), also when that column holds JSON, whatever the client puts inside it, and $request->only([...]) when the names it lists are the columns. Models are unguarded (see models-domain.md), so every key of the array would become a column write: every validated key with validated(), any key the client sends with all() and input().'
+            method: 'create'
+        tags:
+            - 'phpstan.rules.rule'
+    # HTTP-015
+    -
+        class: 'Kanon\PHPStan\ValidatedIntoWriteRule'
+        arguments:
+            identifier: 'kanon.HTTP015.2'
+            message: 'HTTP-015: A whole input array MUST NOT be passed or spread into create(), update() or fill(); the handler MUST list the columns it writes. A whole input array is validated(), $request->all() or $request->input() without a key, or any array taken out of the input by a key ($request->input(''order''), $request->only([''order''])[''order'']). Not a violation: one field for one listed column (''title'' => $request->input(''title'')), also when that column holds JSON, whatever the client puts inside it, and $request->only([...]) when the names it lists are the columns. Models are unguarded (see models-domain.md), so every key of the array would become a column write: every validated key with validated(), any key the client sends with all() and input().'
+            method: 'update'
+        tags:
+            - 'phpstan.rules.rule'
+    # HTTP-015
+    -
+        class: 'Kanon\PHPStan\ValidatedIntoWriteRule'
+        arguments:
+            identifier: 'kanon.HTTP015.3'
+            message: 'HTTP-015: A whole input array MUST NOT be passed or spread into create(), update() or fill(); the handler MUST list the columns it writes. A whole input array is validated(), $request->all() or $request->input() without a key, or any array taken out of the input by a key ($request->input(''order''), $request->only([''order''])[''order'']). Not a violation: one field for one listed column (''title'' => $request->input(''title'')), also when that column holds JSON, whatever the client puts inside it, and $request->only([...]) when the names it lists are the columns. Models are unguarded (see models-domain.md), so every key of the array would become a column write: every validated key with validated(), any key the client sends with all() and input().'
+            method: 'fill'
         tags:
             - 'phpstan.rules.rule'
     # HTTP-018
@@ -223,6 +268,36 @@ services:
             message: 'MD-002: Models MUST NOT declare $fillable or $guarded. Model::unguard() is called globally; input validation lives in Form Requests at the boundary.'
             class: 'Illuminate\Database\Eloquent\Model'
             property: 'guarded'
+        tags:
+            - 'phpstan.rules.rule'
+    # MD-004
+    -
+        class: 'Kanon\PHPStan\RelationReturnTypeRule'
+        arguments:
+            identifier: 'kanon.MD004.1'
+            message: 'MD-004: Relationship methods MUST carry return types (: HasMany, : BelongsTo).'
+            class: 'Illuminate\Database\Eloquent\Model'
+            relation: 'Illuminate\Database\Eloquent\Relations\Relation'
+        tags:
+            - 'phpstan.rules.rule'
+    # MD-008
+    -
+        class: 'Kanon\PHPStan\ObserverSaveRule'
+        arguments:
+            identifier: 'kanon.MD008.1'
+            message: 'MD-008: Model observers and model events MUST NOT call save() on the row that triggered them; decide every column first and write once. "Model events" means Eloquent lifecycle events (saving, updated, ...), not domain events. Why: a nested save() re-fires the same events and can loop or write twice.'
+            classes:
+                - '*Observer'
+            model: 'Illuminate\Database\Eloquent\Model'
+        tags:
+            - 'phpstan.rules.rule'
+    # MD-008
+    -
+        class: 'Kanon\PHPStan\ModelEventSaveRule'
+        arguments:
+            identifier: 'kanon.MD008.2'
+            message: 'MD-008: Model observers and model events MUST NOT call save() on the row that triggered them; decide every column first and write once. "Model events" means Eloquent lifecycle events (saving, updated, ...), not domain events. Why: a nested save() re-fires the same events and can loop or write twice.'
+            class: 'Illuminate\Database\Eloquent\Model'
         tags:
             - 'phpstan.rules.rule'
     # MD-012
@@ -280,6 +355,27 @@ services:
             message: 'PERF-003: Models MUST NOT declare a $with property; relations MUST be eager-loaded per query. A $with default loads relations on every query, including the ones that never read them.'
             class: 'Illuminate\Database\Eloquent\Model'
             property: 'with'
+        tags:
+            - 'phpstan.rules.rule'
+    # PERS-001
+    -
+        class: 'Kanon\PHPStan\EmptyMethodRule'
+        arguments:
+            identifier: 'kanon.PERS001.1'
+            message: 'PERS-001: A migration MUST have a down() that actually reverses it, or a clearly intentional irreversible note.'
+            class: 'Illuminate\Database\Migrations\Migration'
+            method: 'down'
+            commentCounts: true
+        tags:
+            - 'phpstan.rules.rule'
+    # PERS-009
+    -
+        class: 'Kanon\PHPStan\ForbiddenPropertyRule'
+        arguments:
+            identifier: 'kanon.PERS009.1'
+            message: 'PERS-009: Event auto-discovery and $listen arrays MUST NOT be used; every listener registration is explicit and greppable.'
+            class: 'Illuminate\Foundation\Support\Providers\EventServiceProvider'
+            property: 'listen'
         tags:
             - 'phpstan.rules.rule'
     # PHP-002

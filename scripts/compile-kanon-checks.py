@@ -37,8 +37,9 @@ NODE_RULE = "Node 22.18 or a later 22.x, or Node 24.2 or newer"
 # The rule list: one entry per generated file. Change it here and regenerate.
 TARGETS = (
     ("phparkitect", "kanon-phparkitect.php", ("ARCH-014", "INT-008", "MD-010")),
-    ("phpstan", "kanon-phpstan.neon", ("AUTH-004", "AUTH-005", "HTTP-004", "HTTP-009", "HTTP-018", "MD-001", "MD-002",
-                                       "MD-012", "MD-017", "MD-022", "MD-032", "PERF-003", "PHP-002")),
+    ("phpstan", "kanon-phpstan.neon", ("AUTH-004", "AUTH-005", "AUTH-006", "HTTP-004", "HTTP-009", "HTTP-015", "HTTP-018",
+                                       "MD-001", "MD-002", "MD-004", "MD-008", "MD-012", "MD-017", "MD-022", "MD-032",
+                                       "PERF-003", "PERS-001", "PERS-009", "PHP-002")),
 )
 # Values for the parameters of those rules (kanon/kanon-compile/phparkitect.json, "params"). The template names its
 # domain events *Event (ClassShapeRules), so MD-022 reads that pattern.
