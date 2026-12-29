@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Kanon PR audit synthesis: turns the auditors' JSON lines into findings.json and the markdown report.
 //
-//   node findings.mjs --framework laravel|symfony|php|nextjs|node --references <dir> [--references <dir>...]
+//   node findings.mjs --framework laravel|symfony|php|nextjs|node|vue|nuxt --references <dir> [--references <dir>...]
 //     --families a,b,c|none [--note <text>]... [--kanon-yml <file> [--kanon-yml-from <text>]]
-//     --base <sha> --head <sha> --repo <dir> [--worktree] --input <auditor.jsonl> --out-json <file> --out-report <file>
+//     [--shown-lines <file>] --base <sha> --head <sha> --repo <dir> [--worktree] --input <auditor.jsonl> --out-json <file> --out-report <file>
 //
 // --repo is the repository the findings cite (default: the current directory). Each cited file is read at <head>
 // (`git cat-file blob <head>:<file>`); a finding whose cited line is blank or past the end of the file goes to `dropped`.
@@ -13,11 +13,15 @@
 // --kanon-yml-from names the overlay's source in run.mode_source in place of ".ai/kanon.yml at <base>"; pass the
 // absolute path of an overlay kept outside the repo. It needs --kanon-yml.
 //
+// --shown-lines is the file shown-lines.mjs wrote: how many added lines no tool ever showed to each auditor. The report
+// lists the numbers. Without it the report says that nobody checked. An audit of one commit (--base equal to --head
+// without --worktree, as the codebase audit runs it) has no added lines and no such section.
+//
 // Plain node, no packages. Exit 0 on success, 1 when the output fails the schema, 2 on bad input.
 import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { git } from './app-router.mjs';
+import { TEXT_LIMIT, blobText, git } from './app-router.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_PATH = path.join(HERE, '..', 'references', 'findings.schema.json');
@@ -32,7 +36,12 @@ export const FRAMEWORK_FAMILIES = {
     'core', 'architecture', 'authorization', 'filament', 'http-api', 'integrations', 'isolation',
     'models-domain', 'orchestration-di', 'performance', 'persistence', 'php-core', 'reliability', 'testing',
   ],
-  symfony: ['core', 'symfony', 'php-core', 'reliability'],
+  symfony: [
+    'core',
+    'symfony-di', 'symfony-messenger', 'symfony-controllers', 'symfony-http-api', 'symfony-authorization', 'symfony-domain',
+    'symfony-persistence', 'symfony-integrations', 'symfony-console', 'symfony-performance', 'symfony-isolation', 'symfony-testing',
+    'php-core', 'reliability',
+  ],
   php: ['core', 'php-core', 'reliability'],
   nextjs: [
     'core', 'structure', 'data-and-rendering', 'types-and-tests', 'ui-a11y-seo', 'design-principles', 'access-and-security', 'tooling',
@@ -45,7 +54,26 @@ export const FRAMEWORK_FAMILIES = {
     'core', 'ts-types', 'ts-tests', 'ts-design', 'ts-tooling',
     'node-architecture', 'node-isolation', 'node-http', 'node-persistence', 'node-reliability', 'node-security', 'node-testing', 'node-tooling',
   ],
+  // vue and nuxt list a family once it holds an active rule. None of the vue-* and nuxt-* families does yet (their entries
+  // are candidates), so both audit the shared layers only; node-packages.mjs reports the files of the families without
+  // rules as not covered. A rule stage that activates its first rule adds its family to both lists (nuxt: to nuxt only).
+  vue: ['core', 'ts-types', 'ts-tests', 'ts-design', 'ts-tooling'],
+  nuxt: ['core', 'ts-types', 'ts-tests', 'ts-design', 'ts-tooling'],
 };
+
+// The runtime axis. A runtime is declared by the `runtime` key of .ai/kanon.yml and never guessed: a repo with no key
+// audits no runtime family. Each runtime belongs to one framework and has one family of the `php-runtime` scope, named
+// like the runtime. The families are not in FRAMEWORK_FAMILIES: they join a run only through the key. The reference
+// file of each family is written by its own skill (kanon/<skill>/references/<family>.md); the skill is named in `skill`.
+export const RUNTIMES = {
+  'octane-swoole': { framework: 'laravel', families: ['octane-swoole'], skill: 'laravel-octane-swoole-kanon' },
+  'octane-roadrunner': { framework: 'laravel', families: ['octane-roadrunner'], skill: 'laravel-octane-roadrunner-kanon' },
+  'octane-frankenphp': { framework: 'laravel', families: ['octane-frankenphp'], skill: 'laravel-octane-frankenphp-kanon' },
+  'symfony-frankenphp-worker': { framework: 'symfony', families: ['symfony-frankenphp-worker'], skill: 'symfony-frankenphp-kanon' },
+  'laravel-frankenphp-classic': { framework: 'laravel', families: ['laravel-frankenphp-classic'], skill: 'laravel-frankenphp-classic-kanon' },
+  'symfony-frankenphp-classic': { framework: 'symfony', families: ['symfony-frankenphp-classic'], skill: 'symfony-frankenphp-classic-kanon' },
+};
+const RUNTIME_FAMILY_NAMES = new Set(Object.values(RUNTIMES).flatMap((r) => r.families));
 
 // What each framework's --references folders are, for the message that names a missing family.
 const REFERENCE_HINT = {
@@ -54,6 +82,8 @@ const REFERENCE_HINT = {
   php: 'core-kanon and php-kanon',
   nextjs: 'core-kanon, plus nextjs-kanon/references, nextjs-kanon/references/add-ons and nextjs-kanon/references/overlays',
   node: 'core-kanon, typescript-kanon and node-kanon',
+  vue: 'core-kanon, typescript-kanon and vue-kanon',
+  nuxt: 'core-kanon, typescript-kanon, vue-kanon and nuxt-kanon',
 };
 
 // ---- schema validator: a copy of the subset in kanon/scripts/catalog.mjs ------------------
@@ -263,10 +293,10 @@ function scalar(raw, n) {
   return text;
 }
 
-// Returns { mode: string | null, ai_policy: 'required' | null, overlay: [{ id, effect, rule?, evidence? }] }. Throws on anything outside the subset.
+// Returns { mode: string | null, ai_policy: 'required' | null, runtime: string | null, overlay: [{ id, effect, rule?, evidence? }] }. Throws on anything outside the subset.
 // ai_policy marks a client repo for the AI policy check (check-policy.py); the audit ignores it.
 export function parseKanonYml(text) {
-  const out = { mode: null, ai_policy: null, overlay: [] };
+  const out = { mode: null, ai_policy: null, runtime: null, overlay: [] };
   const seenTop = new Set();
   const ids = new Map();
   const starts = [];
@@ -324,6 +354,12 @@ export function parseKanonYml(text) {
         if (v !== 'required') fail(`ai_policy must be required (got ${JSON.stringify(v)})`);
         out.ai_policy = v;
         top = null;
+      } else if (key === 'runtime') {
+        if (value === '') fail('runtime needs a value');
+        const v = scalar(value, n);
+        if (!Object.hasOwn(RUNTIMES, v)) fail(`runtime must be one of ${Object.keys(RUNTIMES).join(', ')} (got ${JSON.stringify(v)})`);
+        out.runtime = v;
+        top = null;
       } else if (key === 'overlay') {
         if (value !== '') fail('overlay is a list');
         top = 'overlay';
@@ -378,10 +414,14 @@ export function severityOf(keyword, justification) {
 
 const normalizeFile = (file) => file.replace(/^(?:\.\/)+/, '');
 
-// Reads the auditors' JSON lines. A malformed line throws an error naming the input file and line number. A clean line {"clean":true,"family":...} is no finding. Returns { lines, cleanFamilies }: the finding lines and the families that sent a clean line.
+// Reads the auditors' JSON lines. A malformed line throws an error naming the input file and line number. A clean line {"clean":true,"family":...} is no finding. Returns { lines, cleanFamilies, auditors }: the finding lines and the families that sent a clean line.
+// A line {"auditor":["<family>",...]}, which the orchestrator writes, names the families of the auditor that sent the
+// lines after it. `auditors` holds one { families, at, lines, cleanFamilies } per such line, and is empty without one.
 export function readAuditorLines(text, file) {
   const lines = [];
   const cleanFamilies = [];
+  const auditors = [];
+  let first = null; // the first line that an auditor sent
   for (const [i, raw] of text.split('\n').entries()) {
     if (raw.trim() === '') continue;
     const where = `${file} line ${i + 1}`;
@@ -392,12 +432,22 @@ export function readAuditorLines(text, file) {
       throw new Error(`${where}: not valid JSON: ${error.message}`);
     }
     if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(`${where}: expected a JSON object`);
+    if ('auditor' in value && !('id' in value) && !('clean' in value)) {
+      if (!Array.isArray(value.auditor) || value.auditor.length === 0 || value.auditor.some((family) => typeof family !== 'string' || family === '')) throw new Error(`${where}: "auditor" must be a list of families`);
+      const extra = Object.keys(value).filter((k) => k !== 'auditor');
+      if (extra.length > 0) throw new Error(`${where}: an auditor line holds only "auditor", not ${extra.map((k) => `"${k}"`).join(', ')}`);
+      if (auditors.length === 0 && first !== null) throw new Error(`${file} line ${first}: no auditor line stands before it, and line ${i + 1} is one: write one before the lines of each auditor, or none`);
+      auditors.push({ families: value.auditor, at: i + 1, lines: [], cleanFamilies: [] });
+      continue;
+    }
+    first ??= i + 1;
     if ('clean' in value) {
       if (value.clean !== true) throw new Error(`${where}: "clean" must be true`);
       if (typeof value.family !== 'string' || value.family === '') throw new Error(`${where}: a clean line needs "family" as a non-empty string`);
       const extra = Object.keys(value).filter((k) => k !== 'clean' && k !== 'family');
       if (extra.length > 0) throw new Error(`${where}: a clean line holds only "clean" and "family", not ${extra.map((k) => `"${k}"`).join(', ')}`);
       cleanFamilies.push(value.family);
+      auditors.at(-1)?.cleanFamilies.push(value.family);
       continue;
     }
     for (const key of ['id', 'file', 'why', 'fix']) {
@@ -409,8 +459,29 @@ export function readAuditorLines(text, file) {
     if ('justification' in value && typeof value.justification !== 'string') throw new Error(`${where}: "justification" must be a string`);
     if ('keyword' in value && typeof value.keyword !== 'string') throw new Error(`${where}: "keyword" must be a string`);
     lines.push(value);
+    auditors.at(-1)?.lines.push(value);
   }
-  return { lines, cleanFamilies };
+  return { lines, cleanFamilies, auditors };
+}
+
+// Throws unless each audited family stands in exactly one auditor line; a file without any is fine. An auditor that sends
+// such a line ends here, because the orchestrator wrote one for that family. So does a line that the orchestrator forgot:
+// the answer below it would count as the answer of the auditor above.
+function checkAuditors(auditors, audited, file) {
+  const seen = new Map();
+  for (const { families, at } of auditors) {
+    for (const family of families) {
+      const where = `${file} line ${at}: the auditor line names "${family}"`;
+      if (!audited.includes(family)) throw new Error(`${where}, which is not in --families (${audited.join(', ') || 'none'})`);
+      if (seen.get(family) === at) throw new Error(`${where} twice`);
+      if (seen.has(family)) throw new Error(`${where}, and so does line ${seen.get(family)}: a family has one auditor, and only the orchestrator writes these lines`);
+      seen.set(family, at);
+    }
+  }
+  const missing = audited.filter((family) => !seen.has(family));
+  if (auditors.length > 0 && missing.length > 0) {
+    throw new Error(`${file}: no auditor line names ${missing.join(', ')}: write one above the lines of each auditor, also for one that sent nothing. Put it above the answer that is in the file already, not at the end`);
+  }
 }
 
 // Families present in the loaded references.
@@ -446,7 +517,8 @@ export function checkRepo({ repo, head, worktree }) {
 const escapes = (rel) => rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 
 // Returns file => { lines } or { reason }, reading each file once. Call checkRepo first.
-export function makeLineReader({ repo, head, worktree }) {
+export function makeLineReader({ repo, head, worktree, limit = TEXT_LIMIT }) {
+  const tooLarge = { reason: `cited file is larger than ${limit} bytes, too large to check the line` };
   const cache = new Map();
   const root = path.resolve(repo);
   const read = (file) => {
@@ -458,13 +530,20 @@ export function makeLineReader({ repo, head, worktree }) {
         const real = realpathSync(abs);
         const realRel = path.relative(realpathSync(root), real);
         if (escapes(realRel)) return { reason: 'cited file is outside --repo' };
+        if (statSync(real).size > limit) return tooLarge;
         return { lines: splitLines(readFileSync(real, 'utf8')) };
       } catch {
         return { reason: 'cited file is not in the working tree' };
       }
     }
-    const text = gitText(root, ['cat-file', 'blob', `${head}:${rel.split(path.sep).join('/')}`]);
-    return text === null ? { reason: `cited file is not at ${head}` } : { lines: splitLines(text) };
+    let found = {};
+    try {
+      found = blobText(root, `${head}:${rel.split(path.sep).join('/')}`, { limit, lazyFetch: true });
+    } catch {
+      // an auditor cited a path with a NUL byte
+    }
+    if (found.tooLarge) return tooLarge;
+    return found.text === undefined ? { reason: `cited file is not at ${head}` } : { lines: splitLines(found.text) };
   };
   return (file) => {
     if (!cache.has(file)) cache.set(file, read(file));
@@ -483,10 +562,11 @@ function lineProblem(readFileLines, file, line) {
 
 // Builds the findings file value. `overlay` is the parsed .ai/kanon.yml or null when there is none.
 // `readFileLines`, when given, is checked last: a finding on a blank line or past the end of its file is dropped.
-export function buildFindings({ framework, rules, overlay, lines, base, head, modeSource, families = [], notes = [], readFileLines }) {
+export function buildFindings({ framework, rules, overlay, lines, base, head, modeSource, families = [], notes = [], readFileLines, runtimeSource }) {
   const mode = overlay?.mode ?? 'canon-first';
   const effects = new Map((overlay?.overlay ?? []).map((e) => [e.id, e]));
-  const inScope = new Set(FRAMEWORK_FAMILIES[framework]);
+  const runtime = overlay?.runtime ?? null;
+  const inScope = new Set([...FRAMEWORK_FAMILIES[framework], ...(runtime === null ? [] : RUNTIMES[runtime].families)]);
   const findings = [];
   const dropped = [];
   const seen = new Set();
@@ -535,7 +615,7 @@ export function buildFindings({ framework, rules, overlay, lines, base, head, mo
     }
   }
   return {
-    run: { mode, mode_source: modeSource, framework, families_audited: families, base, head, notes },
+    run: { mode, mode_source: modeSource, framework, ...(runtime === null ? {} : { runtime, runtime_source: runtimeSource ?? modeSource }), families_audited: families, base, head, notes },
     findings,
     dropped,
   };
@@ -581,13 +661,85 @@ export function locationSpan(file, line) {
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function renderReport(result, overlay = null) {
+// GitHub refuses a comment over 65,536 characters.
+const MAX_NAMES = 20;
+const firstNames = (names) => `${names.slice(0, MAX_NAMES).join(', ')}${names.length > MAX_NAMES ? ` and ${plural(names.length - MAX_NAMES, 'more file')}` : ''}`;
+
+// One auditor of a --shown-lines file, as a line of text. The files with the most lines come first.
+export function shownLinesText({ family, transcript, added, unseen, files, not_counted: notCounted = [] }) {
+  const rest = notCounted.length === 0 ? '' : `; not counted: ${firstNames(notCounted.map(nameSpan))}`;
+  const none = transcript ? '' : 'not counted, no transcript, ';
+  if (added === 0) return `${family}: ${none}no countable added lines${rest}`;
+  const lines = plural(added, 'added line');
+  if (unseen === null) return `${family}: ${none || 'not counted, the comparison would take too long, '}${lines} assigned${rest}`;
+  const most = [...files].sort((a, b) => b.unseen - a.unseen).map((entry) => `${nameSpan(entry.file)} ${entry.unseen}`);
+  return `${family}: ${unseen} of ${lines} never shown${most.length === 0 ? '' : `: ${firstNames(most)}`}${rest}`;
+}
+
+// The messages leave out what the file holds: it is made from transcripts.
+function readShownLines(file) {
+  let families;
+  try {
+    ({ families } = JSON.parse(readFileSync(file, 'utf8')));
+  } catch {
+    throw new Error(`cannot read --shown-lines ${file} as JSON`);
+  }
+  const count = (value) => Number.isInteger(value) && value >= 0;
+  const valid = Array.isArray(families) && families.every((entry) =>
+    typeof entry?.family === 'string' && typeof entry.transcript === 'boolean' && count(entry.added)
+    && (entry.unseen === null || (entry.transcript && entry.unseen <= entry.added))
+    && Array.isArray(entry.files) && entry.files.every((name) => typeof name?.file === 'string' && count(name.unseen) && name.unseen > 0)
+    && entry.files.reduce((sum, name) => sum + name.unseen, 0) === (entry.unseen ?? 0)
+    && (entry.not_counted === undefined || (Array.isArray(entry.not_counted) && entry.not_counted.every((name) => typeof name === 'string'))));
+  if (!valid) throw new Error(`--shown-lines ${file} is not a file that shown-lines.mjs wrote`);
+  return families;
+}
+
+function shownLinesSection(families, shown) {
+  const out = ['### Added lines never shown to an auditor', ''];
+  if (shown === null) return [...out, 'What the auditors were shown was not counted: no transcripts were available, or the count failed. A file without a finding may not have been read.', ''];
+  out.push('A line counts as shown when its text stands anywhere in what its tools returned, so the real number can be higher. Lines shorter than 10 characters, lines that only moved inside their file, `pnpm-lock.yaml` and binary images are not counted. A file named with a number was probably not read in full by that auditor.', '');
+  for (const family of families) {
+    const entry = shown.find((one) => one.family === family);
+    out.push(`- ${entry === undefined ? `${family}: no numbers` : shownLinesText(entry)}`);
+  }
+  return [...out, ''];
+}
+
+// What the verdict line says about auditors that were shown none of their lines, '' when there are none.
+function unseenText(families, shown) {
+  const blind = families.filter((family) => {
+    const entry = shown?.find((one) => one.family === family);
+    return entry?.added > 0 && entry.unseen === entry.added;
+  });
+  if (blind.length === 0) return '';
+  const [were, their] = blind.length === 1 ? ['was', 'its'] : ['were', 'their'];
+  const names = blind.length > 5 ? '' : ` (${blind.join(', ')})`;
+  return `, but ${plural(blind.length, 'auditor')} ${were} shown none of ${their} counted added lines${names}, so this does not fully cover ${their} rules`;
+}
+
+// What the verdict line says about families whose auditor sent neither a finding nor a clean line, '' when there are none.
+// A note that starts with "Not covered" names rules that were not checked or changed files that no rule reads (node-packages.mjs writes them for Vue and Nuxt).
+const NOT_COVERED = /^Not covered\b/;
+function notCoveredText(run) {
+  return run.notes.some((note) => NOT_COVERED.test(note)) ? ' for the rules that were checked; see the Not covered notes for what was not' : '';
+}
+
+function silentText(silent) {
+  if (silent.length === 0) return '';
+  return `, but ${silent.length} ${silent.length === 1 ? 'family' : 'families'} got no answer (${silent.join(', ')}), so this does not cover ${silent.length === 1 ? 'its' : 'their'} rules`;
+}
+
+// `shown` holds the families of a --shown-lines file, or null without one; undefined leaves the section out. `silent`
+// holds the audited families that nobody answered for.
+export function renderReport(result, overlay = null, shown = undefined, silent = []) {
   const { run } = result;
   const entries = new Map((overlay?.overlay ?? []).map((e) => [e.id, e]));
   const real = result.findings.filter((f) => f.kind === 'finding');
   const suggestions = result.findings.filter((f) => f.kind === 'suggestion');
   const out = [`## Kanon audit - ${proseText(run.base)}...${proseText(run.head)}`, ''];
-  const intro = `Mode: ${run.mode} (${proseText(run.mode_source)}). Framework: ${run.framework}.`;
+  const runtimeText = run.runtime === undefined ? '' : ` Runtime: ${run.runtime} (${proseText(run.runtime_source)}).`;
+  const intro = `Mode: ${run.mode} (${proseText(run.mode_source)}). Framework: ${run.framework}.${runtimeText}`;
   out.push(
     run.mode === 'canon-first'
       ? `${intro} Canon-only review: the project's own conventions were not used as an excuse.`
@@ -596,6 +748,7 @@ export function renderReport(result, overlay = null) {
   const nothing = run.families_audited.length === 0;
   out.push(`Families audited: ${nothing ? 'none' : run.families_audited.join(', ')}.`);
   if (nothing) out.push('Nothing was in scope for the Kanon: no audit ran.');
+  else out.push('Severity comes from the keyword of the rule (MUST is high, SHOULD is med, MAY is low, and so is a SHOULD with a justification) and does not rank the effect on users.');
   for (const note of run.notes) out.push(`Note: ${proseText(note)}`);
   out.push('');
   const locations = (g) => g.map((f) => locationSpan(f.file, f.line)).join(', ');
@@ -634,14 +787,17 @@ export function renderReport(result, overlay = null) {
     for (const name of odd) out.push(`- ${nameSpan(name)}`);
     out.push('');
   }
+  if (shown !== undefined && !nothing) out.push(...shownLinesSection(run.families_audited, shown));
   const total = real.length;
+  const noResult = total === 0 && !nothing && silent.length === run.families_audited.length;
   let verdict;
   if (total > 0) verdict = `${plural(total, 'finding')} (${counts.high} high / ${counts.med} med / ${counts.low} low)`;
   else if (nothing) verdict = 'nothing in scope';
+  else if (noResult) verdict = 'no result: no family got an answer';
   else verdict = run.mode === 'canon-first' ? 'canon-compliant' : 'no findings';
   if (suggestions.length > 0) verdict += `, ${plural(suggestions.length, 'suggestion')}`;
   if (result.dropped.length > 0) verdict += `, ${result.dropped.length} dropped (see Dropped)`;
-  out.push(`**Verdict:** ${verdict}`, '');
+  out.push(`**Verdict:** ${verdict}${noResult ? '' : silentText(silent)}${notCoveredText(run)}${unseenText(run.families_audited, shown)}`, '');
   return out.join('\n');
 }
 
@@ -649,7 +805,7 @@ export function renderReport(result, overlay = null) {
 
 function parseArgs(argv) {
   const args = { references: [], notes: [], worktree: false };
-  const flags = new Set(['framework', 'references', 'kanon-yml', 'kanon-yml-from', 'base', 'head', 'repo', 'input', 'out-json', 'out-report', 'families', 'note']);
+  const flags = new Set(['framework', 'references', 'kanon-yml', 'kanon-yml-from', 'base', 'head', 'repo', 'input', 'out-json', 'out-report', 'families', 'note', 'shown-lines']);
   const seen = new Set();
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i]?.replace(/^--/, '');
@@ -677,24 +833,25 @@ function parseArgs(argv) {
   if (args['kanon-yml-from'] !== undefined && args['kanon-yml'] === undefined) throw new Error('--kanon-yml-from needs --kanon-yml');
   args.repo = args.repo ?? '.';
   if (args.references.length === 0) throw new Error('missing --references');
-  if (!Object.hasOwn(FRAMEWORK_FAMILIES, args.framework)) throw new Error('--framework must be laravel, symfony, php, nextjs or node');
+  if (!Object.hasOwn(FRAMEWORK_FAMILIES, args.framework)) throw new Error('--framework must be laravel, symfony, php, nextjs, node, vue or nuxt');
   const known = FRAMEWORK_FAMILIES[args.framework];
   args.familyList = [];
   if (args.families !== 'none') {
     for (const name of args.families.split(',').map((s) => s.trim())) {
-      if (!known.includes(name)) throw new Error(`--families: "${name}" is not a ${args.framework} family (one of ${known.join(', ')}, or none)`);
+      // A runtime family passes here; run() checks it against the runtime of .ai/kanon.yml.
+      if (!known.includes(name) && !RUNTIME_FAMILY_NAMES.has(name)) throw new Error(`--families: "${name}" is not a ${args.framework} family (one of ${known.join(', ')}, or none)`);
       if (!args.familyList.includes(name)) args.familyList.push(name);
     }
   }
   return args;
 }
 
-// A first, lenient pass over argv: the paths named by --out-json, --out-report, --input and --kanon-yml.
+// A first, lenient pass over argv: the paths named by --out-json, --out-report, --input, --kanon-yml and --shown-lines.
 function pathsIn(argv) {
   const paths = {};
   for (const [i, arg] of argv.entries()) {
     const key = arg.replace(/^--/, '');
-    if (arg.startsWith('--') && ['out-json', 'out-report', 'input', 'kanon-yml'].includes(key) && typeof argv[i + 1] === 'string' && !argv[i + 1].startsWith('--')) {
+    if (arg.startsWith('--') && ['out-json', 'out-report', 'input', 'kanon-yml', 'shown-lines'].includes(key) && typeof argv[i + 1] === 'string' && !argv[i + 1].startsWith('--')) {
       paths[key] = path.resolve(argv[i + 1]);
     }
   }
@@ -714,7 +871,7 @@ export function main(argv, options = {}) {
 function run(argv, options) {
   const named = pathsIn(argv);
   const outs = ['out-json', 'out-report'].filter((k) => named[k] !== undefined);
-  const clash = outs.find((k) => ['input', 'kanon-yml', ...outs.filter((o) => o !== k)].some((other) => named[other] === named[k]));
+  const clash = outs.find((k) => ['input', 'kanon-yml', 'shown-lines', ...outs.filter((o) => o !== k)].some((other) => named[other] === named[k]));
   if (clash !== undefined) {
     console.error(`findings.mjs: --${clash} resolves to the same path as another file argument (${named[clash]}); nothing was changed`);
     return 2;
@@ -729,9 +886,14 @@ function run(argv, options) {
   }
   let args;
   let result;
+  let silent = [];
+  let noAnswer; // what stderr says about them
   let overlay = null;
+  let shown;
   try {
     args = parseArgs(argv);
+    if (args['shown-lines'] !== undefined) shown = readShownLines(args['shown-lines']);
+    else if (args.worktree || args.base !== args.head) shown = null;
     const rules = parseRules(args.references);
     const have = loadedFamilies(rules);
     const missing = FRAMEWORK_FAMILIES[args.framework].filter((f) => !have.has(f));
@@ -739,6 +901,7 @@ function run(argv, options) {
       throw new Error(`the --references folders hold no rules for ${missing.join(', ')}: pass every folder a ${args.framework} audit needs (${REFERENCE_HINT[args.framework]})`);
     }
     let modeSource = `default: no .ai/kanon.yml at ${args.base}`;
+    let runtimeSource;
     const notes = [...args.notes];
     if (args['kanon-yml'] !== undefined) {
       if (!existsSync(args['kanon-yml'])) throw new Error(`--kanon-yml file does not exist: ${args['kanon-yml']}`);
@@ -751,11 +914,30 @@ function run(argv, options) {
           : overlay.mode === null
             ? `${from} has no mode key, canon-first by default`
             : from;
+      if (overlay.runtime !== null) {
+        const wanted = RUNTIMES[overlay.runtime];
+        if (wanted.framework !== args.framework) {
+          throw new Error(`${from} sets runtime ${overlay.runtime}, a ${wanted.framework} runtime, but this is a ${args.framework} audit: fix the key or the audit`);
+        }
+        const lacking = wanted.families.filter((f) => !have.has(f));
+        if (lacking.length > 0 && !lacking.some((f) => args.familyList.includes(f))) {
+          notes.push(`runtime ${overlay.runtime} is set in ${from}, but the rules of ${wanted.skill} are not installed: no runtime family was audited`);
+        } else if (lacking.length > 0) {
+          throw new Error(`${from} sets runtime ${overlay.runtime}, but the --references folders hold no rules for ${lacking.join(', ')}: pass the references folder of ${wanted.skill}`);
+        }
+        runtimeSource = from;
+      }
       for (const entry of overlay.overlay) {
         if (!rules.has(entry.id)) notes.push(`overlay entry ${entry.id} names no rule in the references`);
       }
     }
-    const { lines, cleanFamilies } = readAuditorLines(readFileSync(args.input, 'utf8'), args.input);
+    for (const name of args.familyList.filter((f) => RUNTIME_FAMILY_NAMES.has(f))) {
+      if (overlay?.runtime == null || !RUNTIMES[overlay.runtime].families.includes(name)) {
+        throw new Error(`--families: "${name}" is a runtime family: it is audited only when .ai/kanon.yml sets its runtime (${overlay?.runtime ?? 'no runtime key was read'})`);
+      }
+    }
+    const { lines, cleanFamilies, auditors } = readAuditorLines(readFileSync(args.input, 'utf8'), args.input);
+    checkAuditors(auditors, args.familyList, args.input);
     if (args.familyList.length === 0 && lines.length > 0) {
       throw new Error(`${args.input} has ${lines.length} finding line(s) while --families is none: no family was audited`);
     }
@@ -764,11 +946,30 @@ function run(argv, options) {
         throw new Error(`${args.input} has a clean line for family "${family}", which is not in --families (${args.familyList.join(', ') || 'none'}): no such family was audited`);
       }
     }
-    for (const line of lines) {
-      const family = rules.get(line.id)?.family;
-      if (family !== undefined && cleanFamilies.includes(family)) {
-        throw new Error(`${args.input} has a clean line for family "${family}" and also a finding for ${line.id} (${line.file}:${line.line}) in it: an auditor sends the clean line or findings, never both`);
+    // An auditor answers for each of its families. One that takes several can forget one, so the report and stderr name a
+    // family without an answer. Without auditor lines nobody knows who sent a finding, and it counts for its family.
+    const answered = new Set();
+    for (const sent of auditors.length > 0 ? auditors : [{ families: args.familyList, lines, cleanFamilies }]) {
+      const foreign = sent.cleanFamilies.find((family) => !sent.families.includes(family));
+      if (foreign !== undefined) throw new Error(`${args.input} has a clean line for family "${foreign}" from the auditor of ${sent.families.join(', ')}`);
+      for (const line of sent.lines) {
+        const family = rules.get(line.id)?.family;
+        if (family !== undefined && sent.cleanFamilies.includes(family)) {
+          throw new Error(`${args.input} has a clean line for family "${family}" and also a finding for ${line.id} (${line.file}:${line.line}) in it: an auditor sends the clean line or findings, never both`);
+        }
+        if (sent.families.includes(family)) answered.add(family);
       }
+      for (const family of sent.cleanFamilies) answered.add(family);
+    }
+    silent = args.familyList.filter((family) => !answered.has(family));
+    if (silent.length > 0) {
+      const [their, auditor] = silent.length === 1 ? ['its', 'auditor'] : ['their', 'auditors'];
+      const unknown = `so nobody knows whether ${their} rules are kept.`;
+      const cited = silent.filter((family) => lines.some((line) => rules.get(line.id)?.family === family)); // only with auditor lines
+      noAnswer = auditors.length > 0 ? `no answer for ${silent.join(', ')} from ${their} own ${auditor}` : `no finding and no clean line for ${silent.join(', ')}`;
+      notes.push(auditors.length > 0
+        ? `No answer for ${silent.join(', ')} came from ${their} own ${auditor}, ${unknown}${cited.length > 0 ? ` What this report lists for ${cited.join(', ')} came from another auditor.` : ''}`
+        : `No finding and no clean line came back for ${silent.join(', ')}, ${unknown}`);
     }
     checkRepo({ repo: args.repo, head: args.head, worktree: args.worktree });
     result = buildFindings({
@@ -782,6 +983,7 @@ function run(argv, options) {
       modeSource,
       families: args.familyList,
       notes,
+      runtimeSource,
     });
   } catch (error) {
     console.error(`findings.mjs: ${error.message}`);
@@ -800,11 +1002,12 @@ function run(argv, options) {
     return 1;
   }
   try {
-    writeFileSync(args['out-report'], renderReport(result, overlay));
+    writeFileSync(args['out-report'], renderReport(result, overlay, shown, silent));
   } catch (error) {
     console.error(`findings.mjs: cannot write ${args['out-report']}: ${error.message}`);
     return 2;
   }
+  if (silent.length > 0) console.error(`findings.mjs: ${noAnswer}: ask the auditor of each for its lines and run this again; the report says that they got no answer`);
   return 0;
 }
 

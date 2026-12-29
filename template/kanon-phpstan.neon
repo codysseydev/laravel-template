@@ -265,7 +265,7 @@ services:
         class: 'Kanon\PHPStan\ParameterTypeRule'
         arguments:
             identifier: 'kanon.MD022.1'
-            message: 'MD-022: Events MUST carry ids and scalars (or value objects), never Eloquent models. The listener loads the entity by id. An event another module listens to MUST carry only ids, scalars and PHP''s own types; it MUST NOT carry a value object or any other class of the module that dispatches it.'
+            message: 'MD-022: Events MUST carry ids and scalars (or value objects), never Eloquent models. A listener that needs more than the event carries loads the entity by id; one that needs nothing more loads nothing, and that is not a violation. One exception: an event that stays inside one module may carry a small read-only snapshot object with the values its listener needs (a final readonly class that holds no model), and that listener does not have to load the entity. An event another module listens to MUST carry only ids, scalars and PHP''s own types; it MUST NOT carry a value object or any other class of the module that dispatches it.'
             classes:
                 - '*Event'
             method: '__construct'
