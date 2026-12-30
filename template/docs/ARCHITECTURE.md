@@ -36,7 +36,7 @@ The module list is the single file that registers every module. Add a new module
 | Service provider that registers that listener | The published event |
 | Test | Factories it names (`InvoiceFactory::new()`, not `Invoice::factory()`) and the models they make |
 | Test | A published event that a production class of its own module handles |
-| Test with a fake of an interface that a production class of its own module implements | What the real implementation may import |
+| Test | What the production classes of its own module may import from an interface they implement |
 
 An event is published when it implements `Framework\Events\PublishedEvent`. Models and enums stay banned, also when an interface names them, except the model of a factory in a test. A test is a class in a `Tests` folder or one that extends PHPUnit's `TestCase`. Any other test that uses two modules goes in `tests/Feature/`.
 

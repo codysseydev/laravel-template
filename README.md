@@ -95,7 +95,7 @@ final readonly class OrderTotalReader implements ReadsOrderTotal
 $this->app->bind(ReadsOrderTotal::class, OrderTotalReader::class);
 ```
 
-The check accepts `bind`, `bindIf`, `singleton`, `singletonIf`, `scoped`, `scopedIf`, `instance` and the `$bindings` and `$singletons` properties. The call has to name the interface and a class of the provider's own module that implements it.
+The check accepts `bind`, `bindIf`, `singleton`, `singletonIf`, `scoped`, `scopedIf`, `instance` and the `$bindings` and `$singletons` properties, on the container or on a facade. The call has to name the interface and a class of the provider's own module that implements it.
 
 **A listener** may import a published event of another module. An event is published when its class implements `Framework\Events\PublishedEvent`. A class is a listener when a public `handle()` or `__invoke()` takes the event as its first parameter.
 
@@ -136,13 +136,16 @@ $invoice = Invoice::factory()->create();      // banned, the factory is not name
 new MarkOrderPaid()->handle(new InvoicePaidEvent(1, 7));
 ```
 
-**A test may fake the interface of another module**, when a production class of the same module implements it. The fake is a class in a `Tests` folder or an anonymous class in the test. It gets the same types and exceptions as the real implementation.
+**A test may import what the production classes of its own module may import from an interface they implement**: the interface, the types in its method signatures and its `@throws` exceptions. The test may call the implementing class, mock or stub the interface, or fake it.
 
 ```php
-$this->app->instance(ReadsOrderTotal::class, new class implements ReadsOrderTotal
-{
-    public function totalOf(int $orderId): OrderTotal { /* ... */ }
-});
+$this->expectException(OrderMissingException::class);
+new OrderTotalReader()->totalOf(0);
+```
+
+```php
+$orders = $this->createStub(ReadsOrderTotal::class);
+$orders->method('totalOf')->willReturn(new OrderTotal(1));
 ```
 
 A class counts as a test when it is in a `Tests` folder of the module or extends PHPUnit's `TestCase`.
@@ -150,9 +153,8 @@ A class counts as a test when it is in a `Tests` folder of the module or extends
 ### What stays banned
 
 - Everything else in another module: commands, queries, handlers, value objects outside a signature, and events without the marker.
-- Models and enums of another module, also when the interface names them in a signature, in a fake, and when they carry the marker. The one exception is the model of a factory that a test names. Put ids and scalars in the interface instead.
-- Using the interface of another module without implementing it. The module that needs the answer owns the interface (ISO-003).
-- A test that only names the interface, for example `$this->createMock(ReadsOrderTotal::class)` or `$this->app->make(ReadsOrderTotal::class)`. Write a fake class, or test your own class directly.
+- Models and enums of another module, also when the interface names them in a signature, in a test, and when they carry the marker. The one exception is the model of a factory that a test names. Put ids and scalars in the interface instead.
+- Using the interface of another module without implementing it, also in a mock or a fake. The module that needs the answer owns the interface (ISO-003).
 - A test that uses two modules in any other way. It belongs in `tests/Feature/`, which this check does not scan.
 
 ### What the check cannot see
@@ -163,6 +165,9 @@ Some correct code is reported. Write it another way:
 |---|---|
 | A binding or registration in a loop | One call per interface or event |
 | `when()->needs()->give()` | `bind()` |
+| `$this->app?->bind()` | `$this->app->bind()` |
+| Named arguments in another order: `bind(concrete: ..., abstract: ...)` | The interface or event first |
+| A provider that is itself the listener or implements the interface | A listener or an implementing class of its own |
 | A binding closure that calls your own maker class | A closure or class name that names the implementing class |
 | An anonymous class as the production implementation | A class with a name |
 | The model of a factory that overrides `modelName()` or names the model only in its docblock | `#[UseModel]` or `$model` on that factory |
@@ -172,10 +177,16 @@ Some wrong code passes, so a review has to look for it:
 
 - A class with the shape of a listener that no provider registers.
 - A call named `bind()` or `listen()` on an object that is not the container or the dispatcher.
-- A static property of another module's class (`Invoice::$name`) and a class inside a generic docblock type (`Collection<int, Invoice>`). PHPArkitect does not record these names.
+- A static property of another module's class (`Invoice::$name`) and a class inside a generic docblock type (`Collection<int, Invoice>`) or in an inline `/** @var Invoice $x */`. PHPArkitect does not record these names.
 - A class name in a string. Rector turns the name of an existing class into `::class`, and then the check sees it.
 
-A class that PHP cannot load has no role, so its imports are reported. Two mistakes stop the whole run instead, and the message names the class: a production class whose parent or interface does not exist, and a class that misses a method of its interface or declares it with a wrong signature.
+A class that PHP cannot load has no role, so its imports are reported. Some mistakes stop the whole run instead, and then PHPArkitect reports no imports at all. Fix the mistake and run it again. Examples:
+
+- A production class whose parent, interface or trait does not exist. The message names the missing one.
+- A class that misses a method of its interface, declares it with a wrong signature, or extends a final class.
+- A readonly class that extends a class that is not readonly.
+- A class declared twice.
+- A syntax error in a production file. The message does not name the file. `php -l` on the files you changed finds it.
 
 ### Add a shared kernel
 
