@@ -281,6 +281,7 @@ Verified Kanon checks for the Laravel stack that stay out, and why:
 |---|---|
 | ARCH-001, ARCH-006 | Name `App\` namespaces, which a product does not have. |
 | ARCH-003, ARCH-012 | Need `read_only_namespaces`. The template has no read-only context. |
+| ARCH-016 | Its verified check is a PHPUnit test, and `kanon-compile` writes only PHPArkitect, PHPStan, Deptrac and Oxlint checks. The template carries that test by hand as `template/tests/Architecture/SliceCompletenessTest.php`, so every product runs it with `php artisan test`. |
 | FIL-012 | The template does not install Filament, so no breaking widget can be shown in a generated project. The rule allows polling that is justified; the check reports such a widget unless it defines its own `getPollingInterval()`. |
 | FIL-013 | Needs `panel_enum_namespaces`. The template has no Filament panel. |
 | MD-021 | Bans class names ending in `Event`. `ClassShapeRules` recognises domain events by that suffix. |
@@ -300,7 +301,7 @@ A check covers less than the text of its rule. Not found by these six, so a revi
 - **HTTP-015:** input that goes through a variable or a function first (`$data = $request->validated()`, `array_merge()`, `+`), `$request->validate()`, `safe()->all()`, and an array taken out of the input by a key.
 - **MD-004:** a relation method that is not public, or that returns a relation in one branch only. A method with a wrong native return type, such as `mixed`, is not reported either.
 - **MD-008:** `fill()->save()`, `forceFill()->save()`, `update()`, `save()` in a private helper, and an observer class whose name does not end in `Observer`.
-- **MD-010:** a static call that builds a query (`Post::where()`, `Post::with()`, `Post::all()`, `Post::first()`, a static scope), a query on the module's own tables through an injected `ConnectionInterface`, the global alias `\DB`, a file without a class, such as a route file, and an anonymous class, such as a migration. The check reports every named production class that uses `Illuminate\Support\Facades\DB`, `DB::transaction()` included. A transaction goes through the injected `ConnectionInterface` (MD-036).
+- **MD-010:** a static call that builds a query (`Post::where()`, `Post::with()`, `Post::all()`, `Post::first()`, a static scope), any query or statement through an injected `ConnectionInterface` that the rule bans, raw SQL included (the rule allows only the read of another module's data (ISO-007) and a read-only query that touches no table, such as `select 1` in a health check), the global alias `\DB`, a file without a class, such as a route file, and an anonymous class, such as a migration. The check reports every named production class that uses `Illuminate\Support\Facades\DB`, `DB::transaction()` included. A transaction goes through the injected `ConnectionInterface` (MD-036).
 - **PERS-009:** event discovery that is switched on (`shouldDiscoverEvents()`, `withEvents(discover: ...)`). The check reads only the `$listen` property, and reports an empty one too.
 
 `LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates` also builds one product with a breaking class per rule and asserts that PHPArkitect and PHPStan name each rule against its class. Correct spellings (`CORRECT_CLASSES`) sit next to them, and no Kanon check may report one.
