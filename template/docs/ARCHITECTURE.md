@@ -11,6 +11,7 @@ The product's decisions, glossary, brief and event model live in the `{{PRODUCT_
   <Module>/          one bounded context per module
 Framework/           shared infrastructure, no product rules
 tests/Architecture/  architecture tests (module isolation, class shape, naming)
+tests/Feature/       tests that run two modules together
 database/            seeders and shared database config; migrations live in each module
 routes/              route bootstrap only; each module owns its route file
 ```

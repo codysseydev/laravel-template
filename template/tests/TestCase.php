@@ -10,21 +10,18 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 abstract class TestCase extends BaseTestCase
 {
     /**
-     * Lazy loading is blocked only outside production, so a relation read lazily
-     * passes in production and fails on a developer machine. Every test runs
-     * strict instead.
+     * The service provider sets strictness and unguards models in static
+     * properties of Model. They are reset so that nothing carries over to a
+     * test that does not start the application.
      */
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Model::preventLazyLoading();
-    }
-
     protected function tearDown(): void
     {
-        Model::preventLazyLoading(false);
-
-        parent::tearDown();
+        try {
+            parent::tearDown();
+        } finally {
+            Model::shouldBeStrict(false);
+            Model::handleLazyLoadingViolationUsing(null);
+            Model::reguard();
+        }
     }
 }

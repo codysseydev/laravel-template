@@ -273,6 +273,8 @@ class NewRepoTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.repo, "tests", "Architecture", "SliceCompletenessTest.php")))
         phpunit = read(os.path.join(self.repo, "phpunit.xml"))
         self.assertRegex(phpunit, r"<directory[^>]*>tests/Architecture</directory>")
+        self.assertRegex(phpunit, r"<directory[^>]*>tests/Feature</directory>")
+        self.assertTrue(os.path.isfile(os.path.join(self.repo, "tests", "Feature", "ApplicationBootTest.php")))
         scripts = json.loads(read(os.path.join(self.repo, "composer.json")))["scripts"]["test"]
         artisan = [line for line in scripts if "artisan test" in line]
         self.assertTrue(artisan, scripts)
