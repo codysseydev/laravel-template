@@ -10,9 +10,9 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 abstract class TestCase extends BaseTestCase
 {
     /**
-     * The service provider sets strictness in static properties of Model. They
-     * are reset so that nothing carries over to a test that does not start the
-     * application.
+     * The service provider sets strictness and unguards models in static
+     * properties of Model. They are reset so that nothing carries over to a
+     * test that does not start the application.
      */
     protected function tearDown(): void
     {
@@ -21,6 +21,7 @@ abstract class TestCase extends BaseTestCase
         } finally {
             Model::shouldBeStrict(false);
             Model::handleLazyLoadingViolationUsing(null);
+            Model::reguard();
         }
     }
 }

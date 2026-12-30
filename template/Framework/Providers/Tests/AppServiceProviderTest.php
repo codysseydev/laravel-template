@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -40,9 +41,10 @@ final class AppServiceProviderTest extends TestCase
     }
 
     #[Test]
-    public function it_throws_on_a_missing_attribute_in_production(): void
+    #[DataProvider('environments')]
+    public function it_throws_on_a_missing_attribute(string $environment): void
     {
-        $this->bootProviderIn('production');
+        $this->bootProviderIn($environment);
         $row = $this->twoRows()[0];
 
         $this->expectException(MissingAttributeException::class);
@@ -51,9 +53,10 @@ final class AppServiceProviderTest extends TestCase
     }
 
     #[Test]
-    public function it_throws_on_a_discarded_attribute_in_production(): void
+    #[DataProvider('environments')]
+    public function it_throws_on_a_discarded_attribute(string $environment): void
     {
-        $this->bootProviderIn('production');
+        $this->bootProviderIn($environment);
         Model::reguard();
 
         try {
@@ -75,6 +78,14 @@ final class AppServiceProviderTest extends TestCase
         $this->expectException(LazyLoadingViolationException::class);
 
         $row->getRelationValue('sameExpiration');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function environments(): array
+    {
+        return ['production' => ['production'], 'testing' => ['testing']];
     }
 
     /**
