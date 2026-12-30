@@ -167,7 +167,9 @@ Some correct code is reported. Write it another way:
 | `when()->needs()->give()` | `bind()` |
 | `$this->app?->bind()` | `$this->app->bind()` |
 | Named arguments in another order: `bind(concrete: ..., abstract: ...)` | The interface or event first |
-| A provider that is itself the listener or implements the interface | A listener or an implementing class of its own |
+| A provider that is itself the listener or the implementing class and names itself through `self::class` or `static::class` | A listener or an implementing class of its own |
+| A provider that implements the interface and imports a type from its signature | An implementing class of its own |
+| A binding in a trait that the provider uses | The binding in the provider |
 | A binding closure that calls your own maker class | A closure or class name that names the implementing class |
 | An anonymous class as the production implementation | A class with a name |
 | The model of a factory that overrides `modelName()` or names the model only in its docblock | `#[UseModel]` or `$model` on that factory |
@@ -177,16 +179,19 @@ Some wrong code passes, so a review has to look for it:
 
 - A class with the shape of a listener that no provider registers.
 - A call named `bind()` or `listen()` on an object that is not the container or the dispatcher.
-- A static property of another module's class (`Invoice::$name`) and a class inside a generic docblock type (`Collection<int, Invoice>`) or in an inline `/** @var Invoice $x */`. PHPArkitect does not record these names.
+- A static property of another module's class (`Invoice::$name`) and a class in an inline `/** @var Invoice $x */`. PHPArkitect does not record these names.
+- A class in `@param` or `@return` when the native type is not exactly `array`. PHPArkitect sees `Invoice` in `@param list<Invoice> $x` on `array $x`. It does not see it on `?array`, `iterable`, `object` or `Collection` (`Collection<int, Invoice>`), or when the native type is missing.
 - A class name in a string. Rector turns the name of an existing class into `::class`, and then the check sees it.
 
-A class that PHP cannot load has no role, so its imports are reported. Some mistakes stop the whole run instead, and then PHPArkitect reports no imports at all. Fix the mistake and run it again. Examples:
+A class outside a `Tests` folder that PHP cannot load has no role, so its imports are reported. A class in a `Tests` folder is a test by its folder and keeps the imports that a test may have.
+
+Some mistakes outside a `Tests` folder stop the whole run instead, and then PHPArkitect reports no imports at all. Fix the mistake and run it again. Examples:
 
 - A production class whose parent, interface or trait does not exist. The message names the missing one.
 - A class that misses a method of its interface, declares it with a wrong signature, or extends a final class.
 - A readonly class that extends a class that is not readonly.
 - A class declared twice.
-- A syntax error in a production file. The message does not name the file. `php -l` on the files you changed finds it.
+- Some syntax errors in a production file, such as a missing semicolon. The message may not name the file. `php -l` on the files you changed finds it. A missing closing brace does not stop the run, and the message names the file.
 
 ### Add a shared kernel
 
