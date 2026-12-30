@@ -46,6 +46,7 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 
 - `modules.php`: the one list of modules. Provider registration, the app path in `bootstrap/app.php`, PHPArkitect, PHPStan, Rector and the module isolation rule read it. PHPUnit scans the namespace folder and `ModuleListTest` fails when the folder and the list disagree.
 - Eloquent strict mode is on in every environment. In production a lazy load is logged as a warning and does not throw; a missing or discarded attribute still throws. Eloquent flags a lazy load only on models from a query that returned several rows, or from `cursor()`.
+- Module isolation: a module may import from another one only to implement its interface, to listen to its published event, or in a test. See [Imports between modules](#imports-between-modules).
 - `tests/Feature/`: the suite for tests that run two modules together, with one placeholder test.
 - `Health/GetStatus`: the sample slice. A query, its handler wired with `Bus::map`, a controller, a resource and a feature test that needs MySQL.
 - `.factory/recipe.yml`: setup, checks and teardown. Checks run in Docker with a dedicated Compose file (php, mysql and redis) and project name, publish no host ports and do not touch a running dev stack.
@@ -58,6 +59,133 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 - Before a product goes live on the image: the 8.6 images of `serversideup/php` v5.2.9 carry phpredis 6.3.0RC1, a release candidate. It is accepted for development and CI. Raise the image tag to one with a stable phpredis first (`php --ri redis` shows the version).
 - GitHub Actions for the five gates.
 - The Kanon skills `laravel-kanon`, `kanon-pr-audit`, `core-kanon` and `php-kanon` in `.claude/skills/`, synced from one pinned commit, and `.ai/kanon.yml` (`mode: canon-first`), which `kanon-pr-audit` reads. `standards-discovery` is not shipped.
+
+## Imports between modules
+
+PHPArkitect bans an import from one module into another (`composer arkitect`, rule `ModuleIsolationRules`). It scans production classes and the tests inside the modules. A few imports are allowed because of what the importing class does. There is no list of exceptions to edit: write the class in one of the shapes below and its imports pass.
+
+In the examples, `Billing` owns the interface and publishes the event, and `Orders` is the module that imports.
+
+### What is allowed
+
+**A class that implements the interface of another module** may import that interface, the types in its method signatures (native types, `@param` and `@return`) and the exceptions in its `@throws` tags.
+
+```php
+namespace Shop\Billing\Invoice;
+
+interface ReadsOrderTotal
+{
+    /** @throws OrderMissingException */
+    public function totalOf(int $orderId): OrderTotal;
+}
+```
+
+```php
+namespace Shop\Orders\Order;
+
+final readonly class OrderTotalReader implements ReadsOrderTotal
+{
+    public function totalOf(int $orderId): OrderTotal { /* ... */ }
+}
+```
+
+**The service provider that binds that class** may import the interface, and nothing else from the other module.
+
+```php
+$this->app->bind(ReadsOrderTotal::class, OrderTotalReader::class);
+```
+
+The check accepts `bind`, `bindIf`, `singleton`, `singletonIf`, `scoped`, `scopedIf`, `instance` and the `$bindings` and `$singletons` properties. The call has to name the interface and a class of the provider's own module that implements it.
+
+**A listener** may import a published event of another module. An event is published when its class implements `Framework\Events\PublishedEvent`. A class is a listener when a public `handle()` or `__invoke()` takes the event as its first parameter.
+
+```php
+namespace Shop\Billing\PayInvoice;
+
+final readonly class InvoicePaidEvent implements PublishedEvent
+{
+    public function __construct(public int $invoiceId, public int $orderId) {}
+}
+```
+
+```php
+namespace Shop\Orders\Order;
+
+final readonly class MarkOrderPaid
+{
+    public function handle(InvoicePaidEvent $event): void { /* ... */ }
+}
+```
+
+**The service provider that registers that listener** may import the event.
+
+```php
+$events->listen(InvoicePaidEvent::class, MarkOrderPaid::class);
+```
+
+**A test that needs rows of another module** may import that module's factories and the models they make. Name the factory. The check reads the model from `#[UseModel]`, then from `$model`, never from a docblock or a return type.
+
+```php
+$invoice = InvoiceFactory::new()->create();   // allowed, and the test may now name Invoice
+$invoice = Invoice::factory()->create();      // banned, the factory is not named
+```
+
+**A test of a listener** may create the published event, when a production class of the same module handles it.
+
+```php
+new MarkOrderPaid()->handle(new InvoicePaidEvent(1, 7));
+```
+
+**A test may fake the interface of another module**, when a production class of the same module implements it. The fake is a class in a `Tests` folder or an anonymous class in the test. It gets the same types and exceptions as the real implementation.
+
+```php
+$this->app->instance(ReadsOrderTotal::class, new class implements ReadsOrderTotal
+{
+    public function totalOf(int $orderId): OrderTotal { /* ... */ }
+});
+```
+
+A class counts as a test when it is in a `Tests` folder of the module or extends PHPUnit's `TestCase`.
+
+### What stays banned
+
+- Everything else in another module: commands, queries, handlers, value objects outside a signature, and events without the marker.
+- Models and enums of another module, also when the interface names them in a signature, in a fake, and when they carry the marker. The one exception is the model of a factory that a test names. Put ids and scalars in the interface instead.
+- Using the interface of another module without implementing it. The module that needs the answer owns the interface (ISO-003).
+- A test that only names the interface, for example `$this->createMock(ReadsOrderTotal::class)` or `$this->app->make(ReadsOrderTotal::class)`. Write a fake class, or test your own class directly.
+- A test that uses two modules in any other way. It belongs in `tests/Feature/`, which this check does not scan.
+
+### What the check cannot see
+
+Some correct code is reported. Write it another way:
+
+| Reported | Write instead |
+|---|---|
+| A binding or registration in a loop | One call per interface or event |
+| `when()->needs()->give()` | `bind()` |
+| A binding closure that calls your own maker class | A closure or class name that names the implementing class |
+| An anonymous class as the production implementation | A class with a name |
+| The model of a factory that overrides `modelName()` or names the model only in its docblock | `#[UseModel]` or `$model` on that factory |
+| A closure as listener, an event subscriber, or a listener method with another name | A listener class with `handle()` or `__invoke()` |
+
+Some wrong code passes, so a review has to look for it:
+
+- A class with the shape of a listener that no provider registers.
+- A call named `bind()` or `listen()` on an object that is not the container or the dispatcher.
+- A static property of another module's class (`Invoice::$name`) and a class inside a generic docblock type (`Collection<int, Invoice>`). PHPArkitect does not record these names.
+- A class name in a string. Rector turns the name of an existing class into `::class`, and then the check sees it.
+
+A class that PHP cannot load has no role, so its imports are reported. Two mistakes stop the whole run instead, and the message names the class: a production class whose parent or interface does not exist, and a class that misses a method of its interface or declares it with a wrong signature.
+
+### Add a shared kernel
+
+A shared kernel is a module that every other module may import from without a role. Name it in `SHARED_KERNELS` in `tests/Architecture/ModuleIsolationRules.php`:
+
+```php
+private const array SHARED_KERNELS = ['Money'];
+```
+
+The kernel itself still may not import from the other modules. ISO-004 allows no shared kernel for domain concepts, so record the decision in `docs/decisions/`. Shared infrastructure goes in `Framework/`, which every module may use.
 
 ## Local development with a frontend
 
@@ -77,7 +205,7 @@ These tests build sample repositories and inspect them, and test the import sort
 
 They need Node 22.18 or a later 22.x, or Node 24.2 or newer. `tests.test_kanon_compiled` compiles the three Kanon check files from the pinned commit. When `KANON_SKILLS_DIR` is unset, the run fetches that commit once, shallow, into `template/.cache/codyssey-skills` (gitignored) and needs the network for that first run. When it is set, it must name a checkout that has the commit, and nothing is fetched. If the commit is missing there, the source comparison in `tests/test_rules_drift.py` fails. The Node 20 in Prerequisites is for products, not for these tests.
 
-The gate run builds four repositories. On three of them (namespaces that sort before and after Illuminate, Framework and Tests) it runs the whole recipe. The fourth has a breaking class per compiled Kanon rule, and the run asserts that PHPArkitect and PHPStan report each rule. It also has correct classes that come close to a rule, and the run asserts that no Kanon check reports them. It needs Docker:
+The gate run builds four repositories. On three of them (namespaces that sort before and after Illuminate, Framework and Tests) it runs the whole recipe. The fourth has a breaking class per compiled Kanon rule, and the run asserts that PHPArkitect and PHPStan report each rule. It also has correct classes that come close to a rule, and the run asserts that no Kanon check reports them. One of its modules imports from another, in production code and in tests, and the run asserts that PHPArkitect reports only the banned imports. It needs Docker:
 
 ```
 LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v
@@ -144,7 +272,7 @@ Verified Kanon checks for the Laravel stack that stay out, and why:
 | TEST-001, TEST-010 | Target test classes, which PHPArkitect and PHPStan exclude. |
 | INT-011, PERS-007 | Larastan already reports `env()` outside `config/` (`larastan.noEnvCallsOutsideOfConfig`). |
 | INT-010 | Matches only a class that extends `Saloon\Http\Request`. The template does not require Saloon, and PHPArkitect stops on a class whose parent does not exist, so no breaking class can be planted without installing the package. |
-| AUTH-007, INT-001, ISO-001, ISO-005, ISO-009, ISO-011 | Checked by Deptrac, which the template does not have. `ModuleIsolationRules` holds the module boundaries in PHPArkitect. |
+| AUTH-007, INT-001, ISO-001, ISO-005, ISO-009, ISO-011 | Checked by Deptrac, which the template does not have. `ModuleIsolationRules` checks the imports between modules in PHPArkitect (see [Imports between modules](#imports-between-modules)). |
 | MD-033 | A PHPStan level requirement. The template runs `level: max`. |
 | PHP-012, PHP-016, PHP-018, PHP-022, PHP-030 | Catalog status `candidate`, so `kanon-compile` does not write them. ARCH-014, MD-012, MD-033, MD-017 and MD-032 are their Laravel counterparts. |
 

@@ -20,9 +20,29 @@ There is no `app/` folder. A module's namespace is `{{PRODUCT_NAMESPACE}}\<Modul
 
 ## Modules
 
-A module is a bounded context. It owns its models, migrations, slices and tests. Another module reaches it only through contracts and domain events, never through its classes, relationships or tables (`.ai/rules/isolation.md`).
+A module is a bounded context. It owns its models, migrations, slices and tests. Another module reaches it only through contracts and published events, never through its other classes, relationships or tables (`.ai/rules/isolation.md`).
 
 The module list is the single file that registers every module. Add a new module there with `/new-module`.
+
+### Imports between modules
+
+`composer arkitect` bans an import from one module into another, in production classes and in module tests. A class may make these imports because of what it does:
+
+| Class | May import from another module |
+| --- | --- |
+| Implements an interface of that module | The interface, and the types and `@throws` exceptions of its methods |
+| Service provider that binds that class | The interface |
+| Listener: a public `handle()` or `__invoke()` with the event as first parameter | The published event |
+| Service provider that registers that listener | The published event |
+| Test | Factories it names (`InvoiceFactory::new()`, not `Invoice::factory()`) and the models they make |
+| Test | A published event that a production class of its own module handles |
+| Test with a fake of an interface that a production class of its own module implements | What the real implementation may import |
+
+An event is published when it implements `Framework\Events\PublishedEvent`. Models and enums stay banned, also when an interface names them, except the model of a factory in a test. A test is a class in a `Tests` folder or one that extends PHPUnit's `TestCase`. Any other test that uses two modules goes in `tests/Feature/`.
+
+The check reads the source of the service provider. Write each binding and each registration as its own call, such as `bind(ReadsOrderTotal::class, OrderTotalReader::class)`. A loop, `when()->needs()->give()`, a closure as listener and an event subscriber are reported. The check does not notice a listener that is never registered.
+
+To let every module import from one module, name it in `SHARED_KERNELS` in `tests/Architecture/ModuleIsolationRules.php` and record why in `docs/decisions/`.
 
 ## Slices
 

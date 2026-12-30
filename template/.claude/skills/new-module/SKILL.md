@@ -16,8 +16,9 @@ list, and the glossary delta. A new module without it is a placement decision
 made by accident. Run `/domain-design` first if it has not run for this change.
 
 Read `docs/ARCHITECTURE.md` and `.ai/rules/isolation.md`. A module talks to other
-modules through contracts and domain events only: no cross-module imports, no
-Eloquent relationships across modules, plain id columns with no foreign key for
+modules through contracts and published events only: no cross-module imports except
+those under "Imports between modules" in `docs/ARCHITECTURE.md`, no Eloquent
+relationships across modules, plain id columns with no foreign key for
 cross-module references.
 
 ## Module structure
@@ -102,7 +103,8 @@ module's key terms to the glossary in the `{{PRODUCT_SLUG}}-docs` brain vault.
 - [ ] Module added to the module list
 - [ ] Route file created with named routes
 - [ ] Migrations created under the module's `Migrations/` folder
-- [ ] Isolation honored (`.ai/rules/isolation.md`): no cross-module imports or
+- [ ] Isolation honored (`.ai/rules/isolation.md`): no cross-module imports
+      outside the cases in `docs/ARCHITECTURE.md`, no cross-module
       relationships, no facades or global helpers in production code
 - [ ] Tests live in `Tests/` inside each action folder
 - [ ] `/preflight` passes (the architecture tests cover isolation)
