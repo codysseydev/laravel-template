@@ -17,7 +17,6 @@ when the status differs.
 
 ```
 <Module>Exception (abstract, default 409)
-  EntityNotFoundException (overrides to 404)
   InvalidStateException (inherits 409)
   NotAuthorizedException (overrides to 403)
 ```
@@ -66,18 +65,18 @@ namespace {{PRODUCT_NAMESPACE}}\Orders\Order;
 use Illuminate\Http\JsonResponse;
 use {{PRODUCT_NAMESPACE}}\Orders\OrdersException;
 
-final class OrderNotFoundException extends OrdersException
+final class NotOrderOwnerException extends OrdersException
 {
-    public static function forId(int $id): self
+    public static function forOrder(int $orderId): self
     {
-        return new self("The order with ID {$id} was not found.");
+        return new self("You do not own the order with ID {$orderId}.");
     }
 
     public function render(): JsonResponse
     {
         return new JsonResponse(
             data: ['message' => $this->getMessage()],
-            status: 404,
+            status: 403,
         );
     }
 }
@@ -87,15 +86,18 @@ final class OrderNotFoundException extends OrdersException
 
 | Status | When | Example |
 |--------|------|---------|
-| 404 | Entity not found | `OrderNotFoundException::forId($id)` |
+| 404 | Row of another module that a cross-module read (ISO-007) does not find | `CustomerNotFoundException::forId($id)` |
 | 403 | Authorization failure | `NotOrderOwnerException` |
 | 409 | State conflict (default) | `OrderAlreadyCancelledException` |
-| 422 | Business rule validation | `SeatLimitReachedException` |
+| 422 | Invalid input | `QuantityOutOfRangeException` |
 
 ## Rules
 
 - The base exception lives at the module root; specific exceptions live in entity
   concept folders.
+- A missing row of the module's own models needs no exception. Use `findOrFail()` or
+  a `findByXOrFail()` model method, and Laravel answers 404 (MD-030 in
+  `.ai/rules/models-domain.md`).
 - Always use a named constructor. Never `throw new Exception('message')`.
 - Every business-rule exception has a test that asserts the rendered HTTP status
   at the route level. A test that only calls `expectException()` cannot catch a
