@@ -20,7 +20,7 @@ There is no `app/` folder. A module's namespace is `{{PRODUCT_NAMESPACE}}\<Modul
 
 ## Modules
 
-A module is a bounded context. It owns its models, migrations, slices and tests. Another module reaches it only through contracts and published events, never through its other classes, relationships or tables (`.ai/rules/isolation.md`).
+A module is a bounded context. It owns its models, migrations, slices and tests. Another module reaches it through contracts, published events and read-only queries by id through an injected `ConnectionInterface` (ISO-007). In production code it never reaches its other classes or relationships, and never writes to its tables (`.ai/rules/isolation.md`).
 
 The module list is the single file that registers every module. Add a new module there with `/new-module`.
 
