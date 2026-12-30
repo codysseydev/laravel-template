@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Tests\Architecture;
 
 use Framework\Events\PublishedEvent;
-use PhpParser\Node\Stmt\Class_;
-use PhpParser\NodeFinder;
 use PHPUnit\Framework\TestCase;
 use ReflectionIntersectionType;
 use ReflectionMethod;
@@ -32,29 +30,6 @@ final class ClassRole
     public static function contractsOf(string $class): array
     {
         return class_exists($class) ? array_values(class_implements($class)) : [];
-    }
-
-    /**
-     * The interfaces of a class and of the anonymous classes written inside it.
-     *
-     * @param  class-string  $class
-     * @return list<string>
-     */
-    public static function contractsWithAnonymousClasses(string $class): array
-    {
-        $contracts = [];
-
-        foreach (new NodeFinder()->findInstanceOf(SourceFile::parse($class), Class_::class) as $node) {
-            foreach ($node->implements as $interface) {
-                $contracts = [...$contracts, $interface->toString(), ...array_values(class_implements($interface->toString()) ?: [])];
-            }
-
-            if ($node->extends !== null) {
-                $contracts = [...$contracts, ...self::contractsOf($node->extends->toString())];
-            }
-        }
-
-        return $contracts;
     }
 
     /**

@@ -24,8 +24,8 @@ use Throwable;
  * - an implementer: the sibling's interface, and the types and exceptions in its method signatures,
  * - a listener: the sibling's published event that it handles,
  * - a service provider: the interface it binds to, or the published event it registers for, a class of its own module,
- * - a test: the sibling's factories and the models they make, the published events its module handles, and what a fake
- *   of an interface needs when its module implements that interface.
+ * - a test: the sibling's factories and the models they make, the published events that production classes of its module
+ *   handle, and what those classes may import from an interface they implement.
  *
  * A model or an enum of a sibling is never shared, except the model of a factory in a test. A class that cannot be
  * loaded has no role, so its imports stay banned.
@@ -79,7 +79,8 @@ final readonly class SiblingImportsFollowRole implements Expression
             }
 
             return match (true) {
-                $isTest => $this->module->handlesInProduction($sibling) || $this->isNeededByAFake($class, $sibling),
+                $isTest => $this->module->handlesInProduction($sibling)
+                    || $this->isNamedByAContract($sibling, $this->module->contractsInProduction()),
                 is_a($class, ServiceProvider::class, true) => $this->isWiredByProvider($class, $sibling),
                 default => in_array($sibling, ClassRole::eventsHandledBy($class), true)
                     || $this->isNamedByAContract($sibling, ClassRole::contractsOf($class)),
@@ -119,17 +120,6 @@ final readonly class SiblingImportsFollowRole implements Expression
         $model = $attribute === null ? $class->getProperty('model')->getDefaultValue() : $attribute->newInstance()->class;
 
         return is_string($model) ? ltrim($model, '\\') : null;
-    }
-
-    /**
-     * @param  class-string  $class
-     */
-    private function isNeededByAFake(string $class, string $sibling): bool
-    {
-        return $this->isNamedByAContract(
-            $sibling,
-            array_values(array_filter(ClassRole::contractsWithAnonymousClasses($class), $this->module->implementsInProduction(...))),
-        );
     }
 
     /**

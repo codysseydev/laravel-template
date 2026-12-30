@@ -9,5 +9,6 @@ namespace Tests\Architecture\Fixtures\Shop\Billing;
  */
 interface ReadsStock
 {
+    /** @throws InvoiceLockedException */
     public function inStock(int $productId): bool;
 }

@@ -9,7 +9,7 @@ use Tests\Architecture\Fixtures\Shop\Billing\OrderCount;
 use Tests\Architecture\Fixtures\Shop\Billing\ReadsOrderCount;
 
 /**
- * Production code gives the implementation a name. Only a test may fake an interface with an anonymous class.
+ * Production code gives the implementation a name.
  */
 final class BindsAnAnonymousClass extends ServiceProvider
 {

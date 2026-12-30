@@ -40,9 +40,12 @@ final class Module
         return array_any($this->siblingNamespaces, static fn (string $namespace): bool => str_starts_with($class, $namespace.'\\'));
     }
 
-    public function implementsInProduction(string $contract): bool
+    /**
+     * @return list<string>
+     */
+    public function contractsInProduction(): array
     {
-        return in_array($contract, $this->production()['contracts'], true);
+        return $this->production()['contracts'];
     }
 
     public function handlesInProduction(string $event): bool
