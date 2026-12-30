@@ -15,7 +15,7 @@ The copies are pinned to one commit of the Kanon source repository. `scripts/rul
 | AdminPanel/** | .ai/rules/filament.md | Filament resources, pages and actions. Loads nowhere yet: the repo has no admin panel folder |
 | routes/**, {{PRODUCT_NAMESPACE}}/**/*-routes.php, *Controller.php, *Request.php, *Resource.php | .ai/rules/http-api.md | Routes, middleware, form requests, API resources, webhooks |
 | {{PRODUCT_NAMESPACE}}/**, Framework/** | .ai/rules/integrations.md | Third-party APIs, SDKs, outbound HTTP |
-| {{PRODUCT_NAMESPACE}}/**, Framework/**, tests/Architecture/** | .ai/rules/isolation.md | What may cross a module boundary: contracts and events only |
+| {{PRODUCT_NAMESPACE}}/**, Framework/**, tests/Architecture/** | .ai/rules/isolation.md | What may cross a module boundary: contracts, published events, read-only queries by id, and another module's factories in tests |
 | {{PRODUCT_NAMESPACE}}/**, Framework/** | .ai/rules/models-domain.md | Models, enums, DTOs, events, exceptions, naming |
 | {{PRODUCT_NAMESPACE}}/**, Framework/** | .ai/rules/orchestration-di.md | Orchestrator pattern, handlers, jobs, listeners, dependency injection |
 | {{PRODUCT_NAMESPACE}}/**, Framework/** | .ai/rules/performance.md | Eloquent and query-builder queries, list and report endpoints, eager loading, `$with` |

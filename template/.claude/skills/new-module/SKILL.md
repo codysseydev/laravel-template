@@ -16,10 +16,10 @@ list, and the glossary delta. A new module without it is a placement decision
 made by accident. Run `/domain-design` first if it has not run for this change.
 
 Read `docs/ARCHITECTURE.md` and `.ai/rules/isolation.md`. A module talks to other
-modules through contracts and published events only: no cross-module imports except
-those under "Imports between modules" in `docs/ARCHITECTURE.md`, no Eloquent
-relationships across modules, plain id columns with no foreign key for
-cross-module references.
+modules through contracts, published events and read-only queries by id: no
+cross-module imports except those under "Imports between modules" in
+`docs/ARCHITECTURE.md`, no Eloquent relationships across modules, plain id
+columns with no foreign key for cross-module references.
 
 ## Module structure
 

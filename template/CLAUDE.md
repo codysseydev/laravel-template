@@ -2,7 +2,7 @@
 
 {{PRODUCT_PITCH}}
 
-Laravel application built as vertical slices. Product code lives in `{{PRODUCT_NAMESPACE}}/<Module>/`, one bounded context per module, with `Framework/` as shared infrastructure. Tests sit beside the code in `<Module>/Tests/`; architecture tests are in `tests/Architecture/`, and tests that run two modules together are in `tests/Feature/`. One module may import from another only in the cases that `docs/ARCHITECTURE.md` lists under "Imports between modules". There is no `app/` folder. See `docs/ARCHITECTURE.md`.
+Laravel application built as vertical slices. Product code lives in `{{PRODUCT_NAMESPACE}}/<Module>/`, one bounded context per module, with `Framework/` as shared infrastructure. A slice's tests sit in `<Module>/<Action>/Tests/`, and other tests of a module sit in a `Tests/` folder beside the code they test; architecture tests are in `tests/Architecture/`, and tests that run two modules together are in `tests/Feature/`. One module may import from another only in the cases that `docs/ARCHITECTURE.md` lists under "Imports between modules". There is no `app/` folder. See `docs/ARCHITECTURE.md`.
 
 ## Product brain
 
