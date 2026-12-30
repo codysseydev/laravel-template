@@ -4,16 +4,105 @@ declare(strict_types=1);
 
 namespace Framework\Providers\Tests;
 
+use Framework\Providers\AppServiceProvider;
+use Illuminate\Database\Eloquent\MassAssignmentException;
+use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\LazyLoadingViolationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 final class AppServiceProviderTest extends TestCase
 {
+    use RefreshDatabase;
+
     #[Test]
-    public function it_unguards_models_and_enables_strict_mode(): void
+    public function it_unguards_models(): void
     {
         self::assertTrue(Model::isUnguarded());
-        self::assertTrue(Model::preventsLazyLoading());
+    }
+
+    #[Test]
+    public function it_logs_a_lazy_load_in_production_and_still_loads_the_relation(): void
+    {
+        $this->bootProviderIn('production');
+        $warnings = [];
+        $this->app['events']->listen(MessageLogged::class, static function (MessageLogged $message) use (&$warnings): void {
+            $warnings[] = [$message->level, $message->context];
+        });
+
+        $related = $this->twoRows()[0]->sameExpiration;
+
+        self::assertCount(2, $related);
+        self::assertSame([['warning', ['model' => CacheRow::class, 'relation' => 'sameExpiration']]], $warnings);
+    }
+
+    #[Test]
+    public function it_throws_on_a_missing_attribute_in_production(): void
+    {
+        $this->bootProviderIn('production');
+        $row = $this->twoRows()[0];
+
+        $this->expectException(MissingAttributeException::class);
+
+        $row->getAttribute('absent');
+    }
+
+    #[Test]
+    public function it_throws_on_a_discarded_attribute_in_production(): void
+    {
+        $this->bootProviderIn('production');
+        Model::reguard();
+
+        try {
+            $this->expectException(MassAssignmentException::class);
+
+            // Partly fillable: a model that allows nothing throws even without strict mode.
+            (new CacheRow)->fillable(['key'])->fill(['key' => 'first', 'absent' => 'dropped']);
+        } finally {
+            Model::unguard();
+        }
+    }
+
+    #[Test]
+    public function it_throws_on_a_lazy_load_outside_production(): void
+    {
+        $this->bootProviderIn('testing');
+        $row = $this->twoRows()[0];
+
+        $this->expectException(LazyLoadingViolationException::class);
+
+        $row->getRelationValue('sameExpiration');
+    }
+
+    /**
+     * Boots the provider from a clean state, so that what the application's own
+     * boot left behind cannot make a test pass.
+     */
+    private function bootProviderIn(string $environment): void
+    {
+        Model::shouldBeStrict(false);
+        Model::handleLazyLoadingViolationUsing(null);
+        $this->app->detectEnvironment(static fn (): string => $environment);
+
+        $this->app->register(AppServiceProvider::class, force: true);
+    }
+
+    /**
+     * Two rows, because Eloquent watches for lazy loading only when one query
+     * returns more than one model.
+     *
+     * @return list<CacheRow>
+     */
+    private function twoRows(): array
+    {
+        CacheRow::query()->insert([
+            ['key' => 'first', 'value' => 'one', 'expiration' => 1],
+            ['key' => 'second', 'value' => 'two', 'expiration' => 1],
+        ]);
+
+        return array_values(CacheRow::query()->orderBy('key')->get()->all());
     }
 }
