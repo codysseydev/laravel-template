@@ -43,7 +43,7 @@ read both before writing.
   <Action>Command.php          final readonly, promoted props
   <Action>CommandHandler.php   final readonly, orchestrator only
   <Action>Controller.php       final readonly, single-action __invoke()
-  <Action>Request.php          array-based validation rules
+  <Action>Request.php          array-syntax rules, only when the action reads request input
   <Action>Resource.php         response shape
   <Action>Event.php            past tense, for example OrderPlaced
   Tests/
@@ -64,6 +64,11 @@ command, for example when a queued job or an event listener dispatches it.
   state change and the event. There is no controller test because there is no
   endpoint.
 - Still required: the `Bus::map()` entry in the service provider.
+
+A batch console command that dispatches another slice's command once per row
+is its own folder with only the console command and its tests. It needs no
+command or handler of its own. The module that owns the batch registers it
+(ARCH-005, ARCH-017).
 
 ## Orchestrator pattern
 

@@ -53,7 +53,7 @@ One action is one folder holding every piece it needs:
   <Action>Command.php          write slices; read slices use <Action>Query.php
   <Action>CommandHandler.php   orchestrates, holds no business logic
   <Action>Controller.php       single-action __invoke()
-  <Action>Request.php          validation rules
+  <Action>Request.php          validation rules, only when the action reads request input
   <Action>Resource.php         response shape
   <Action>Event.php            past-tense fact, only when state changes
   Tests/                       tests live beside the code
