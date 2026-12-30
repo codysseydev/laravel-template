@@ -1,7 +1,8 @@
 """Gate run: generate repositories whose namespaces sort before and after Illuminate, Framework and
 Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each. Then generate a
 fourth repository with a breaking class per compiled Kanon rule and assert that PHPArkitect and PHPStan
-report each rule and leave the correct spellings alone.
+report each rule and leave the correct spellings alone. The same repository has imports between two modules, and
+PHPArkitect must report the banned ones only.
 
 Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
     LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v"""
@@ -729,6 +730,116 @@ final class OrdersServiceProvider extends ServiceProvider
 """,
 }
 
+# Imports between two modules, in production code and in module tests. Paths are relative to the namespace folder.
+MODULE_IMPORTS = {
+    "Health/Probe/ReadsOpenOrders.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Health\\Probe;
+
+interface ReadsOpenOrders
+{
+    public function count(): int;
+}
+""",
+    "Health/Probe/ProbeFailed.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Health\\Probe;
+
+use Framework\\Events\\PublishedEvent;
+
+final readonly class ProbeFailed implements PublishedEvent
+{
+    public function __construct(public int $probeId) {}
+}
+""",
+    "Orders/Probe/OpenOrdersReader.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Probe;
+
+use Breach\\Health\\Probe\\ReadsOpenOrders;
+
+final readonly class OpenOrdersReader implements ReadsOpenOrders
+{
+    public function count(): int
+    {
+        return 0;
+    }
+}
+""",
+    "Orders/Probe/PausesOrders.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Probe;
+
+use Breach\\Health\\Probe\\ProbeFailed;
+
+final readonly class PausesOrders
+{
+    public function handle(ProbeFailed $event): void {}
+}
+""",
+    "Orders/Probe/AsksForOpenOrders.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Probe;
+
+use Breach\\Health\\Probe\\ReadsOpenOrders;
+
+final readonly class AsksForOpenOrders
+{
+    public function __construct(public ReadsOpenOrders $orders) {}
+}
+""",
+    "Orders/Probe/Tests/PausesOrdersTest.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Probe\\Tests;
+
+use Breach\\Health\\Probe\\ProbeFailed;
+use Breach\\Orders\\Probe\\PausesOrders;
+use PHPUnit\\Framework\\TestCase;
+
+final class PausesOrdersTest extends TestCase
+{
+    public function test_it_takes_the_event(): void
+    {
+        new PausesOrders()->handle(new ProbeFailed(1));
+    }
+}
+""",
+    "Orders/Probe/Tests/ReportsStatusTest.php": """<?php
+
+declare(strict_types=1);
+
+namespace Breach\\Orders\\Probe\\Tests;
+
+use Breach\\Health\\GetStatus\\GetStatusQuery;
+use PHPUnit\\Framework\\TestCase;
+
+final class ReportsStatusTest extends TestCase
+{
+    public function test_it_asks_for_the_status(): void
+    {
+        self::assertInstanceOf(GetStatusQuery::class, new GetStatusQuery);
+    }
+}
+""",
+}
+# Class => the class of the other module it must not name.
+BANNED_IMPORTS = {
+    "Breach\\Orders\\Probe\\AsksForOpenOrders": {"Breach\\Health\\Probe\\ReadsOpenOrders"},
+    "Breach\\Orders\\Probe\\Tests\\ReportsStatusTest": {"Breach\\Health\\GetStatus\\GetStatusQuery"},
+}
+
 # Every compiled PHPStan rule needs a breaking class above. One entry per file and identifier; a rule with sub-checks
 # (MD-002 fillable and guarded, MD-017 backing, case names and the Enum suffix) has one entry per sub-check.
 EXPECTED_PHPSTAN = (
@@ -826,6 +937,10 @@ class KanonCompiledChecksTest(unittest.TestCase):
                 for name, text in classes.items():
                     with open(os.path.join(repo, NS, "Orders", folder, name), "w", encoding="utf-8") as f:
                         f.write(text)
+            for path, text in MODULE_IMPORTS.items():
+                os.makedirs(os.path.dirname(os.path.join(repo, NS, path)), exist_ok=True)
+                with open(os.path.join(repo, NS, path), "w", encoding="utf-8") as f:
+                    f.write(text)
             try:
                 for section, step, command in parse_recipe(os.path.join(repo, ".factory", "recipe.yml")):
                     if section == "setup":
@@ -850,6 +965,8 @@ class KanonCompiledChecksTest(unittest.TestCase):
         for rule, cls in EXPECTED_ARKITECT:
             body = blocks.get(f"{NS}\\Orders\\Broken\\{cls}", "")
             self.assertIn(f"because {rule}:", body, f"{rule} not reported against {cls}\n{output_of(arkitect)}")
+        imports = {cls: set(re.findall(r"depends on (Breach\\[\w\\]+)", body)) for cls, body in blocks.items()}
+        self.assertEqual(BANNED_IMPORTS, {cls: names for cls, names in imports.items() if names}, output_of(arkitect))
 
         self.assertNotEqual(phpstan.returncode, 0, output_of(phpstan))
         found = phpstan_findings(phpstan)
