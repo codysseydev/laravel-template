@@ -21,7 +21,8 @@ read both before writing.
 1. Read `docs/ARCHITECTURE.md` and the module's existing slices.
 2. Identify the module that owns the capability. If the slice needs another
    module's classes to do its job, it is in the wrong place or the collaboration
-   must become a contract or an event (`.ai/rules/isolation.md`).
+   must become a contract or a published event (`.ai/rules/isolation.md`, and
+   "Imports between modules" in `docs/ARCHITECTURE.md`).
 3. If the module has more than ten action folders, pick the domain concern
    group (for example `Lifecycle/`, `Queries/`, `Management/`).
 
@@ -143,7 +144,8 @@ service provider.
 
 1. Add the named route to the module's route file (`<module-name>-routes.php`).
 2. Map the command or query to its handler in the module's service provider.
-3. Register event listeners if the slice dispatches events.
+3. Register event listeners if the slice dispatches events. An event that another
+   module listens to implements `Framework\Events\PublishedEvent`.
 4. Write tests following `.ai/rules/testing.md`: happy path, failure paths, edge
    cases, and a route-level assertion for every rendered HTTP status.
 5. Run `/preflight`.

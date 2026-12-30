@@ -63,9 +63,10 @@ that lives inside one existing module and introduces no new vocabulary.
    slices" section; mirror it into the brain vault's event model.
 
 7. **Map the contexts.** For every arrow that crosses a module boundary, pick one
-   pattern: published event or contract, customer-supplier, anti-corruption layer
-   around a vendor, separate ways, or materialize (copy the data you need into your
-   own table from an event). Name the architecture test or `.ai/rules/isolation.md`
+   pattern: published event (it implements `Framework\Events\PublishedEvent`) or
+   contract, customer-supplier, anti-corruption layer around a vendor, separate
+   ways, or materialize (copy the data you need into your own table from an
+   event). Name the architecture test or `.ai/rules/isolation.md`
    clause that enforces it. Artifact: "Integration patterns."
 
 8. **Design it twice.** Default on for a new module or a moved capability. Launch
