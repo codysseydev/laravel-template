@@ -17,3 +17,15 @@ interface ReadsOrders extends ReadsOrderCount
     /** @return Collection<int, OrderLine> */
     public function lines(int $orderId): Collection;
 }
+
+namespace Tests\Architecture\Fixtures\Shop\Billing\Exports;
+
+use Tests\Architecture\Fixtures\Shop\Billing\Currency;
+
+/**
+ * A second class in the file. What it names is not part of the interface.
+ */
+interface ConvertsTotals
+{
+    public function convert(int $total): Currency;
+}

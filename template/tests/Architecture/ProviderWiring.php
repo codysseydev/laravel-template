@@ -31,9 +31,10 @@ final class ProviderWiring
      */
     public static function partnersOf(string $target, string $provider): array
     {
+        [$declaration] = SourceFile::declarationOf($provider);
         $partners = [];
 
-        foreach (new NodeFinder()->find(SourceFile::parse($provider), static fn (Node $node): bool => true) as $node) {
+        foreach (new NodeFinder()->find($declaration, static fn (Node $node): bool => true) as $node) {
             foreach (self::pairsIn($node) as [$left, $right]) {
                 if (in_array($target, SourceFile::classNamesIn($left), true)) {
                     $partners = [...$partners, ...SourceFile::classNamesIn($right)];

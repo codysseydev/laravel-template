@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Architecture;
 
-use PhpParser\NameContext;
-use PhpParser\Node;
 use PhpParser\Node\Name;
-use PhpParser\Node\Stmt\ClassMethod;
-use PhpParser\NodeFinder;
-use PhpParser\NodeVisitor\NameResolver;
-use PhpParser\NodeVisitorAbstract;
+use PhpParser\Node\Name\FullyQualified;
 use PHPStan\PhpDocParser\Ast\AbstractNodeVisitor;
 use PHPStan\PhpDocParser\Ast\Node as DocNode;
 use PHPStan\PhpDocParser\Ast\NodeTraverser as DocTraverser;
@@ -48,41 +43,20 @@ final class ContractSignature
      */
     private function read(string $contract): array
     {
-        $names = new NameResolver;
-        $visitor = new class($names->getNameContext(), $this->docTypesIn(...)) extends NodeVisitorAbstract
-        {
-            /** @var list<string> */
-            public array $types = [];
+        [$declaration, $names] = SourceFile::declarationOf($contract);
+        $types = [];
 
-            /** @param \Closure(string): list<string> $docTypesIn */
-            public function __construct(private readonly NameContext $names, private readonly \Closure $docTypesIn) {}
+        foreach ($declaration->getMethods() as $method) {
+            $native = array_values(array_filter([$method->returnType, ...array_column($method->params, 'type')]));
+            $types = [...$types, ...SourceFile::classNamesIn($native)];
 
-            public function enterNode(Node $node): null
-            {
-                if (! $node instanceof ClassMethod) {
-                    return null;
-                }
-
-                foreach ([$node->returnType, ...array_column($node->params, 'type')] as $type) {
-                    if ($type instanceof Node) {
-                        foreach (new NodeFinder()->findInstanceOf([$type], Name::class) as $name) {
-                            $this->types[] = $this->names->getResolvedClassName($name)->toString();
-                        }
-                    }
-                }
-
-                foreach (($this->docTypesIn)($node->getDocComment()?->getText() ?? '') as $name) {
-                    $resolved = str_starts_with($name, '\\') ? new Name\FullyQualified(substr($name, 1)) : new Name($name);
-                    $this->types[] = $this->names->getResolvedClassName($resolved)->toString();
-                }
-
-                return null;
+            foreach ($this->docTypesIn($method->getDocComment()?->getText() ?? '') as $name) {
+                $resolved = str_starts_with($name, '\\') ? new FullyQualified(substr($name, 1)) : new Name($name);
+                $types[] = $names->getResolvedClassName($resolved)->toString();
             }
-        };
+        }
 
-        SourceFile::parse($contract, $names, [$visitor]);
-
-        return $visitor->types;
+        return $types;
     }
 
     /**

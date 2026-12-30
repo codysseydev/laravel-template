@@ -32,6 +32,7 @@ final class ModuleIsolationFixturesTest extends TestCase
         'Order\BindsTheReaderOfOrders' => ['Billing\ReadsOrders', 'Orders\OrdersReader'],
         'Orders\BindsAnAnonymousClass' => ['Billing\OrderCount', 'Billing\ReadsOrderCount'],
         'Orders\BindsAndNamesASignatureType' => ['Billing\OrderTotal'],
+        'Orders\BindsBesideTheProvider' => ['Billing\ReadsOrders'],
         'Orders\BindsForOneConsumer' => ['Billing\ReadsOrders'],
         'Orders\BindsInALoop' => ['Billing\ReadsOrders'],
         'Orders\BindsOutsideAProvider' => ['Billing\ReadsOrders'],
