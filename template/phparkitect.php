@@ -14,8 +14,9 @@ use Tests\Architecture\ProductModules;
 /**
  * Architecture rules enforced by PHPArkitect, run via `composer arkitect`.
  *
- * The module list comes from modules.php through ProductModules. Test folders
- * are not scanned.
+ * The module list comes from modules.php through ProductModules. The module
+ * isolation rule also scans the test folders of the modules. The other rules
+ * do not.
  */
 return static function (Config $config): void {
     $appCode = ClassSet::fromDir(__DIR__.'/Framework', __DIR__.'/'.ProductModules::namespace())
@@ -23,8 +24,12 @@ return static function (Config $config): void {
         ->excludePath('Tests/*');
 
     $config->add(
-        $appCode,
+        ClassSet::fromDir(__DIR__.'/'.ProductModules::namespace()),
         ...ModuleIsolationRules::rules(),
+    );
+
+    $config->add(
+        $appCode,
         ...FrameworkIsolationRules::rules(),
         ...ClassShapeRules::rules(),
         ...NamingRules::rules(),
