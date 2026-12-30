@@ -45,6 +45,8 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 ## What the generated repository has
 
 - `modules.php`: the one list of modules. Provider registration, the app path in `bootstrap/app.php`, PHPArkitect, PHPStan, Rector and the module isolation rule read it. PHPUnit scans the namespace folder and `ModuleListTest` fails when the folder and the list disagree.
+- Eloquent strict mode is on in every environment. In production a lazy load is logged as a warning and does not throw; a missing or discarded attribute still throws.
+- `tests/Feature/`: the suite for tests that run two modules together, with one placeholder test.
 - `Health/GetStatus`: the sample slice. A query, its handler wired with `Bus::map`, a controller, a resource and a feature test that needs MySQL.
 - `.factory/recipe.yml`: setup, checks and teardown. Checks run in Docker with a dedicated Compose file (php, mysql and redis) and project name, publish no host ports and do not touch a running dev stack.
 - Gates: `pint --test`, `phparkitect check`, `phpstan` at level max, `rector --dry-run`, `php artisan test`. `composer gates` runs all five. PHPArkitect also runs ARCH-014, INT-008 and MD-010, and PHPStan also runs AUTH-004, AUTH-005, AUTH-006, HTTP-004, HTTP-009, HTTP-015, HTTP-018, MD-001, MD-002, MD-004, MD-008, MD-012, MD-017, MD-022, MD-032, PERF-003, PERS-009 and PHP-002, from the generated `kanon-phparkitect.php`, `kanon-phpstan.neon` and `kanon-phpstan-rules.php` (see "Compiled Kanon checks").
