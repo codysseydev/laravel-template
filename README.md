@@ -178,6 +178,8 @@ Some correct code is reported. Write it another way:
 Some wrong code passes, so a review has to look for it:
 
 - A class with the shape of a listener that no provider registers.
+- A listener, or the provider that registers it, that creates the other module's event itself (`new InvoicePaidEvent(...)`). Only the module that owns the event may create it in production code (ISO-002).
+- A test that names a sibling factory and uses the sibling model for more than seeding rows, such as `Invoice::query()->first()`. ISO-018 allows the import only to seed the rows its own module reads.
 - A call named `bind()` or `listen()` on an object that is not the container or the dispatcher.
 - A static property of another module's class (`Invoice::$name`) and a class in an inline `/** @var Invoice $x */`. PHPArkitect does not record these names.
 - A class in `@param` or `@return` when the native type is not exactly `array`. PHPArkitect sees `Invoice` in `@param list<Invoice> $x` on `array $x`. It does not see it on `?array`, `iterable`, `object` or `Collection` (`Collection<int, Invoice>`), or when the native type is missing.
@@ -292,12 +294,13 @@ Verified Kanon checks for the Laravel stack that stay out, and why:
 | MD-033 | A PHPStan level requirement. The template runs `level: max`. |
 | PHP-012, PHP-016, PHP-018, PHP-022, PHP-030 | Catalog status `candidate`, so `kanon-compile` does not write them. ARCH-014, MD-012, MD-033, MD-017 and MD-032 are their Laravel counterparts. |
 
-A check covers less than the text of its rule. Not found by these five, so a review still has to look for it:
+A check covers less than the text of its rule. Not found by these six, so a review still has to look for it:
 
 - **AUTH-006:** a string literal in `can()` of a Form Request, in `#[Middleware]`, in `HasMiddleware::middleware()`, in `Route::group(['middleware' => ...])` or in `middlewareFor()`.
 - **HTTP-015:** input that goes through a variable or a function first (`$data = $request->validated()`, `array_merge()`, `+`), `$request->validate()`, `safe()->all()`, and an array taken out of the input by a key.
 - **MD-004:** a relation method that is not public, or that returns a relation in one branch only. A method with a wrong native return type, such as `mixed`, is not reported either.
 - **MD-008:** `fill()->save()`, `forceFill()->save()`, `update()`, `save()` in a private helper, and an observer class whose name does not end in `Observer`.
+- **MD-010:** a static call that builds a query (`Post::where()`, `Post::with()`, `Post::all()`, `Post::first()`, a static scope), a query on the module's own tables through an injected `ConnectionInterface`, the global alias `\DB`, a file without a class, such as a route file, and an anonymous class, such as a migration. The check reports every named production class that uses `Illuminate\Support\Facades\DB`, `DB::transaction()` included. A transaction goes through the injected `ConnectionInterface` (MD-036).
 - **PERS-009:** event discovery that is switched on (`shouldDiscoverEvents()`, `withEvents(discover: ...)`). The check reads only the `$listen` property, and reports an empty one too.
 
 `LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates` also builds one product with a breaking class per rule and asserts that PHPArkitect and PHPStan name each rule against its class. Correct spellings (`CORRECT_CLASSES`) sit next to them, and no Kanon check may report one.

@@ -40,7 +40,7 @@ The module list is the single file that registers every module. Add a new module
 
 An event is published when it implements `Framework\Events\PublishedEvent`. Models and enums stay banned, also when an interface names them, except the model of a factory in a test. A test is a class in a `Tests` folder or one that extends PHPUnit's `TestCase`. Any other test that uses two modules goes in `tests/Feature/`.
 
-The check reads the source of the service provider. Write each binding and each registration as its own call, such as `bind(ReadsOrderTotal::class, OrderTotalReader::class)`. A loop, `when()->needs()->give()`, a closure as listener and an event subscriber are reported. The check does not notice a listener that is never registered.
+The check reads the source of the service provider. Write each binding and each registration as its own call, such as `bind(ReadsOrderTotal::class, OrderTotalReader::class)`. A loop, `when()->needs()->give()`, a closure as listener and an event subscriber are reported. The check does not notice a listener that is never registered. It does not notice a listener or its provider that creates the other module's event itself (ISO-002), and it does not notice a test that uses the model of a factory for more than seeding rows (ISO-018).
 
 To let every module import from one module, name it in `SHARED_KERNELS` in `tests/Architecture/ModuleIsolationRules.php` and record why in `docs/decisions/`.
 
