@@ -122,7 +122,7 @@ parameters:
             method: 'Symfony\Component\HttpFoundation\Request::isMethod()'
             disallowInInstanceOf:
                 - 'Illuminate\Foundation\Http\FormRequest'
-            message: 'HTTP-009: Each write action MUST have its own Form Request; a request MUST NOT branch on isMethod() to serve several actions.'
+            message: 'HTTP-009: Each write action that reads request input MUST have its own Form Request; a request MUST NOT branch on isMethod() to serve several actions. Request input means the body, the query string and uploaded files, not route parameters or the signed-in user, so a write action that reads none of it (DELETE /threads/{id}) needs no Form Request.'
             errorIdentifier: 'kanon.HTTP009.1'
     disallowedClasses:
         # MD-032
@@ -194,7 +194,7 @@ services:
         class: 'Kanon\PHPStan\ParameterTypeRule'
         arguments:
             identifier: 'kanon.HTTP004.1'
-            message: 'HTTP-004: Route parameters MUST be plain ids resolved inside the query/command handler. Route-model binding MUST NOT be used; implicit binding hides the lookup, skips the ownership gate, and couples routes to Eloquent.'
+            message: 'HTTP-004: Route parameters MUST be plain ids, or the token of a link that meets AUTH-002, resolved inside the query/command handler. Route-model binding MUST NOT be used; implicit binding hides the lookup, skips the ownership gate, and couples routes to Eloquent.'
             classes:
                 - '*Controller'
             method: 'actions'

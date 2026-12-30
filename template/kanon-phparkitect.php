@@ -42,5 +42,5 @@ return [
     Rule::allClasses()
         ->that(new NotResideInTheseNamespaces('Tests'))
         ->should(new NotDependsOnTheseNamespaces(['Illuminate\\Support\\Facades\\DB']))
-        ->because('MD-010: Queries MUST start from Model::query(), not DB:: (production classes), and MUST eager-load what they iterate.'),
+        ->because('MD-010: Queries MUST start from Model::query() (production classes), not from DB:: and not from a static call that builds a query (Post::where(), Post::with(), Post::all(), Post::first(), a static scope), and MUST eager-load what they iterate. A direct Post::find($id), Post::findOrFail($id), Post::create([...]) or named finder on the model (Team::findByIdForMemberOrFail($teamId, $userId), AUTH-003) is not a violation; a null check after find() in the caller is still banned by MD-030. One exception: the cross-module read of ISO-007 through an injected ConnectionInterface, which has no model to start from.'),
 ];

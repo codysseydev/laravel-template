@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "codysseydev/codyssey-skills",
-    "commit": "241861f20e89b546289492efd48b4d6086c6398f"
+    "commit": "3c0e9795e7bf93378caf21a87ddfe2606c8e8e01"
   },
   "rules": [
     {
@@ -11,7 +11,7 @@
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
       ],
-      "sha256": "48517e90f14c710628402781a824cc42df0d4c3311323d7c3b79a0b14aff0656"
+      "sha256": "4e032e7f1755e3e8225600ff37dcbb6648a7692e20a239721948d4098521bf1a"
     },
     {
       "file": "authorization.md",
@@ -19,7 +19,7 @@
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**"
       ],
-      "sha256": "0cb9c03866fe242b099230e963711c6669fffdf82bd63a799ad8ad59ec5c1e8b"
+      "sha256": "eca915a277b092363098dd0cbd7730364e16115ec5e0cac84966f15d2812aae9"
     },
     {
       "file": "filament.md",
@@ -27,7 +27,7 @@
       "paths": [
         "AdminPanel/**"
       ],
-      "sha256": "e90f80141876d678cc96a1c1cc3a8b47ab94e79eb42bc9538f6fd524dcc395c7"
+      "sha256": "ac987e022fb9ec4105f88788cb3fa9dc8ff94f06c59437743e92d8439d5f84d3"
     },
     {
       "file": "http-api.md",
@@ -39,7 +39,7 @@
         "{{PRODUCT_NAMESPACE}}/**/*Request.php",
         "{{PRODUCT_NAMESPACE}}/**/*Resource.php"
       ],
-      "sha256": "bc73a11499e10c9714a04bad0e452a75a16f604df56cc3d4263b8993f9f0a487"
+      "sha256": "72e5521c1d53e4cef39a130eec3ec7a8b18168721e65c79a376b66dc9b2ff4d5"
     },
     {
       "file": "integrations.md",
@@ -48,7 +48,7 @@
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
       ],
-      "sha256": "cedabf84a6495b8c4b6d34c0b9a1d4e5e2c3975ddc182c3764664333b87fb1db"
+      "sha256": "13508caaf1741517f92348d737a9ad9dd8f44a24956e503768237f3fcb409387"
     },
     {
       "file": "isolation.md",
@@ -58,7 +58,7 @@
         "Framework/**",
         "tests/Architecture/**"
       ],
-      "sha256": "2c6a96f1e1ee93c3e434f053a9cd6ce7211bb5dc44d0a0b602550a4dee7179f7"
+      "sha256": "9ba17707057e196ca4fef205e375d4f5e23be5f1fb563b1b5ef0d8c2dccd1679"
     },
     {
       "file": "models-domain.md",
@@ -67,7 +67,7 @@
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
       ],
-      "sha256": "1270833219020c528bed4a1b30740dfada89eda7768f944249471a1719765272"
+      "sha256": "38b1c0491a8aa18eeb9b48e7f3cf7410fc283f048e0fb1ab4a02ac3e9a3bece9"
     },
     {
       "file": "orchestration-di.md",
@@ -76,7 +76,7 @@
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
       ],
-      "sha256": "b82ae00a348473f9d197a5d281b71014ce08b5290f972db9bce0f3982f1c05ea"
+      "sha256": "14893fded431c8611cf066e3ef3498fa5391af4f4a00eea029fddf5279ff744e"
     },
     {
       "file": "performance.md",
@@ -98,7 +98,7 @@
         "{{PRODUCT_NAMESPACE}}/**/Migrations/**",
         "{{PRODUCT_NAMESPACE}}/**/*Factory.php"
       ],
-      "sha256": "3c823fd8d7a7e99ae0f0828b9df8343880cbe7f398b597d6f712863143bc7866"
+      "sha256": "edd8af565e51d3f9d5fa084cf5e25cb16ce10d5e378c5290893ca24ac91f1219"
     },
     {
       "file": "php-core.md",
@@ -108,7 +108,7 @@
         "Framework/**",
         "tools/**"
       ],
-      "sha256": "8df96fa459c661445a9de56f688d1a2a846e6fc3e62660c0ca4027e7d1ca18eb"
+      "sha256": "c9a2ed0f8733796dc61d2f73b094b7452976ebb355216ad36d6dfbb113155116"
     },
     {
       "file": "reliability.md",
@@ -116,7 +116,7 @@
       "paths": [
         "{{PRODUCT_NAMESPACE}}/**"
       ],
-      "sha256": "26bca340cbb84e46524e73472eb349816597a00c650f6e1734e65e882019e679"
+      "sha256": "722b419a1aabb5e5fc4e5d08b29a82c38736dfac7d02536eabcb0ed85cf570cf"
     },
     {
       "file": "testing.md",
@@ -126,42 +126,47 @@
         "tests/**",
         "database/**"
       ],
-      "sha256": "760c3a063817bde522220f16cffd168374d0b8747c3454ea82b40e7095f19726"
+      "sha256": "2a638d06978587daae89ccddb3565dedd2193fad2c8e62991c08db84a3451084"
     }
   ],
   "skills": {
     "stack": "laravel",
     "files": {
       "core-kanon/SKILL.md": "1962db3abacf3b808a85b254c83c669ee763567dbe31e77370836aa6b670d644",
-      "core-kanon/references/core.md": "cf3fc60e2debe6a2b553d124715e312fe9a19692edea8fa0b3b8d685bd0c028f",
-      "kanon-pr-audit/SKILL.md": "5eec37b6e4a3716c495c7ce8cb7f73f3f2ed7a7f290633a667b666f33601eed7",
-      "kanon-pr-audit/references/auditor-contract.md": "bf87cf11ee118fda26373aec017ead15336dc65f35e52319367170dbad2ac9ab",
-      "kanon-pr-audit/references/fan-out.md": "b179ac9f471d96344045f2f595d4fd0e9c016adf153a35155c7728d5e0c3c2ba",
-      "kanon-pr-audit/references/findings.schema.json": "c13c4c523c28c2829a5507981538c0bca7e1dfa6977269db902feb381e8d5298",
+      "core-kanon/references/core.md": "fa842c909d4ef49cd5ebe818c94b2b51a824fc0e7f9d99bcda4bb9fd6934c029",
+      "kanon-pr-audit/SKILL.md": "68a726d479a12bc054e4872c9b0dfb9aa31df85265332d2b67468cd7ab966515",
+      "kanon-pr-audit/references/auditor-contract.md": "efe3c173d16a2a6729a002831346fbe7003b3960a1b90821d94375ba726fa289",
+      "kanon-pr-audit/references/database-signals.md": "af81d0f25169448bd70b43c0082ad13de4e1d655dd35b6eb770984e22ad5fffd",
+      "kanon-pr-audit/references/fan-out.md": "1ea8804e6c0bb7dfb88731440243c1099e7356f4121450324cec4eeeef34b0e2",
+      "kanon-pr-audit/references/findings.schema.json": "59c8f2b0e31a3a955c86778a60a8249be4c306b77dea274c0eac175a9cf8dee3",
       "kanon-pr-audit/references/runtime-signals.md": "7bada5cc173a9ec4c007b8915bdad461e0b8d54e42f1930a9b6b19fc429b3405",
       "kanon-pr-audit/scripts/app-router.mjs": "56abe5d9efed795509deabe3028aec3d7d464668ff59e8218f7a17b12956c9c8",
+      "kanon-pr-audit/scripts/audit-prompt.mjs": "a1bda77732b33220761ad254f322f2c3ab7d1d70d6d7580b4fca355df7fa6544",
       "kanon-pr-audit/scripts/changes.mjs": "667c4b1815ca6b93e0707cd077ef06061bbec7148834243c2deb2a4c5448e68d",
-      "kanon-pr-audit/scripts/findings.mjs": "16c5ec3cdca0f46356b0b8ebe2dcfd4b21c4273cd1974752bdcfe87cc618d9a5",
-      "kanon-pr-audit/scripts/node-packages.mjs": "ff7f881f941db823c022b194dedc4e42e83700b7f6178542857962eb5ec04f09",
-      "kanon-pr-audit/scripts/runtime-signals.mjs": "bb25cb3222d79f13195b202ac3ea9d929f3aadcaa6ba9ea048b759809b8748e8",
+      "kanon-pr-audit/scripts/database-plan.mjs": "ff8fe7014f04ca6ce50fb81b42b56678dd54e592fb7f38fe3a0cbe55a182db3e",
+      "kanon-pr-audit/scripts/database-signals.mjs": "c433ef9f58d38bf69ad8f6755149613aaa8adca6106827aae9abf02f502e0756",
+      "kanon-pr-audit/scripts/findings.mjs": "014d3498cd28c7a94ef9c1e615ecccb2e92125bc9c79847fc917a51f5d108792",
+      "kanon-pr-audit/scripts/node-packages.mjs": "a9c0097eea48bc0baa5301409b3995e5cc3ff9331fc4ade406d18efe3e01ebd5",
+      "kanon-pr-audit/scripts/runtime-signals.mjs": "7a378118d92233700c181c44de3428d95d0e6161892acba5905aaff79af42060",
       "kanon-pr-audit/scripts/shown-lines.mjs": "d19647e4e7118b2daeb4c09408ee82b7f303105aa4da33dc0858a72096891625",
-      "laravel-kanon/SKILL.md": "258fae301062fb9e76817875e03bde66df3aaa85a77e2c02fe6814abc954323d",
-      "laravel-kanon/references/architecture.md": "48517e90f14c710628402781a824cc42df0d4c3311323d7c3b79a0b14aff0656",
-      "laravel-kanon/references/authorization.md": "0cb9c03866fe242b099230e963711c6669fffdf82bd63a799ad8ad59ec5c1e8b",
-      "laravel-kanon/references/filament.md": "e90f80141876d678cc96a1c1cc3a8b47ab94e79eb42bc9538f6fd524dcc395c7",
-      "laravel-kanon/references/http-api.md": "bc73a11499e10c9714a04bad0e452a75a16f604df56cc3d4263b8993f9f0a487",
-      "laravel-kanon/references/integrations.md": "cedabf84a6495b8c4b6d34c0b9a1d4e5e2c3975ddc182c3764664333b87fb1db",
-      "laravel-kanon/references/isolation.md": "2c6a96f1e1ee93c3e434f053a9cd6ce7211bb5dc44d0a0b602550a4dee7179f7",
-      "laravel-kanon/references/models-domain.md": "1270833219020c528bed4a1b30740dfada89eda7768f944249471a1719765272",
-      "laravel-kanon/references/orchestration-di.md": "b82ae00a348473f9d197a5d281b71014ce08b5290f972db9bce0f3982f1c05ea",
+      "kanon-pr-audit/scripts/trial.mjs": "866ea2963119bf42534cd639d3edd75927205ef9dc9d6c7403352349e495de06",
+      "laravel-kanon/SKILL.md": "51adfcc3917ae67761e05cf8b8cf73fc4cc3034e05a68484ad04c2453f7a220b",
+      "laravel-kanon/references/architecture.md": "4e032e7f1755e3e8225600ff37dcbb6648a7692e20a239721948d4098521bf1a",
+      "laravel-kanon/references/authorization.md": "eca915a277b092363098dd0cbd7730364e16115ec5e0cac84966f15d2812aae9",
+      "laravel-kanon/references/filament.md": "ac987e022fb9ec4105f88788cb3fa9dc8ff94f06c59437743e92d8439d5f84d3",
+      "laravel-kanon/references/http-api.md": "72e5521c1d53e4cef39a130eec3ec7a8b18168721e65c79a376b66dc9b2ff4d5",
+      "laravel-kanon/references/integrations.md": "13508caaf1741517f92348d737a9ad9dd8f44a24956e503768237f3fcb409387",
+      "laravel-kanon/references/isolation.md": "9ba17707057e196ca4fef205e375d4f5e23be5f1fb563b1b5ef0d8c2dccd1679",
+      "laravel-kanon/references/models-domain.md": "38b1c0491a8aa18eeb9b48e7f3cf7410fc283f048e0fb1ab4a02ac3e9a3bece9",
+      "laravel-kanon/references/orchestration-di.md": "14893fded431c8611cf066e3ef3498fa5391af4f4a00eea029fddf5279ff744e",
       "laravel-kanon/references/performance.md": "5951d6b494af5aaac7d2b253fcaecf1dea4a51356e763c2310643d2269e4b670",
-      "laravel-kanon/references/persistence.md": "3c823fd8d7a7e99ae0f0828b9df8343880cbe7f398b597d6f712863143bc7866",
-      "laravel-kanon/references/testing.md": "760c3a063817bde522220f16cffd168374d0b8747c3454ea82b40e7095f19726",
+      "laravel-kanon/references/persistence.md": "edd8af565e51d3f9d5fa084cf5e25cb16ce10d5e378c5290893ca24ac91f1219",
+      "laravel-kanon/references/testing.md": "2a638d06978587daae89ccddb3565dedd2193fad2c8e62991c08db84a3451084",
       "php-kanon/SKILL.md": "4651a0dc54d28c39d751713d91b8120dc8d51588da760dc43b1aeecb582d7c04",
       "php-kanon/references/domain-correctness.md": "963188f29655ea6500b9e075f21fe1875ed00cb2ea96e6e9d58e157232e6bef4",
-      "php-kanon/references/php-core.md": "8df96fa459c661445a9de56f688d1a2a846e6fc3e62660c0ca4027e7d1ca18eb",
+      "php-kanon/references/php-core.md": "c9a2ed0f8733796dc61d2f73b094b7452976ebb355216ad36d6dfbb113155116",
       "php-kanon/references/php-security.md": "471f031db705c7e1c35728b748b9c7af0b8beac87988ec2067ce4f66735d2542",
-      "php-kanon/references/reliability.md": "26bca340cbb84e46524e73472eb349816597a00c650f6e1734e65e882019e679"
+      "php-kanon/references/reliability.md": "722b419a1aabb5e5fc4e5d08b29a82c38736dfac7d02536eabcb0ed85cf570cf"
     }
   }
 }
