@@ -24,6 +24,8 @@ final class GetStatusTest extends TestCase
         config()->set('database.connections.unreachable', config()->array('database.connections.mysql'));
         config()->set('database.connections.unreachable.host', '127.0.0.1');
         config()->set('database.connections.unreachable.port', 1);
+        config()->set('database.connections.unreachable.url', null);
+        config()->set('database.connections.unreachable.unix_socket', '');
         config()->set('database.default', 'unreachable');
 
         $this->getJson(route('health.status.show'))

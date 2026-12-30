@@ -16,6 +16,7 @@ final readonly class DatabaseConnectionProbe
         try {
             $this->database->selectOne('select 1');
         } catch (QueryException) {
+            // The database refused or lost the connection. Nothing is lost: the report says it is not reachable.
             return false;
         }
 
