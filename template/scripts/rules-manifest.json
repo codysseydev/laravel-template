@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "codysseydev/codyssey-skills",
-    "commit": "3c0e9795e7bf93378caf21a87ddfe2606c8e8e01"
+    "commit": "8395f2e8a43375fd3b529e011e95a11fbb8352af"
   },
   "rules": [
     {
@@ -67,7 +67,7 @@
         "{{PRODUCT_NAMESPACE}}/**",
         "Framework/**"
       ],
-      "sha256": "38b1c0491a8aa18eeb9b48e7f3cf7410fc283f048e0fb1ab4a02ac3e9a3bece9"
+      "sha256": "7a4d8a46a92d9bb569bacdf0cfb121a5b379a608d44b0dc38dc9974e90090bed"
     },
     {
       "file": "orchestration-di.md",
@@ -108,7 +108,7 @@
         "Framework/**",
         "tools/**"
       ],
-      "sha256": "c9a2ed0f8733796dc61d2f73b094b7452976ebb355216ad36d6dfbb113155116"
+      "sha256": "40c863acb0ecba6577563b5186a3ccfc9285ffe16a53b833507d01b840f037a7"
     },
     {
       "file": "reliability.md",
@@ -126,7 +126,7 @@
         "tests/**",
         "database/**"
       ],
-      "sha256": "2a638d06978587daae89ccddb3565dedd2193fad2c8e62991c08db84a3451084"
+      "sha256": "f2f19bdc60e046f05d477aac4f7faa60196c0b7d41059ccccf542adfcc3b2457"
     }
   ],
   "skills": {
@@ -157,14 +157,14 @@
       "laravel-kanon/references/http-api.md": "72e5521c1d53e4cef39a130eec3ec7a8b18168721e65c79a376b66dc9b2ff4d5",
       "laravel-kanon/references/integrations.md": "13508caaf1741517f92348d737a9ad9dd8f44a24956e503768237f3fcb409387",
       "laravel-kanon/references/isolation.md": "9ba17707057e196ca4fef205e375d4f5e23be5f1fb563b1b5ef0d8c2dccd1679",
-      "laravel-kanon/references/models-domain.md": "38b1c0491a8aa18eeb9b48e7f3cf7410fc283f048e0fb1ab4a02ac3e9a3bece9",
+      "laravel-kanon/references/models-domain.md": "7a4d8a46a92d9bb569bacdf0cfb121a5b379a608d44b0dc38dc9974e90090bed",
       "laravel-kanon/references/orchestration-di.md": "14893fded431c8611cf066e3ef3498fa5391af4f4a00eea029fddf5279ff744e",
       "laravel-kanon/references/performance.md": "5951d6b494af5aaac7d2b253fcaecf1dea4a51356e763c2310643d2269e4b670",
       "laravel-kanon/references/persistence.md": "edd8af565e51d3f9d5fa084cf5e25cb16ce10d5e378c5290893ca24ac91f1219",
-      "laravel-kanon/references/testing.md": "2a638d06978587daae89ccddb3565dedd2193fad2c8e62991c08db84a3451084",
+      "laravel-kanon/references/testing.md": "f2f19bdc60e046f05d477aac4f7faa60196c0b7d41059ccccf542adfcc3b2457",
       "php-kanon/SKILL.md": "4651a0dc54d28c39d751713d91b8120dc8d51588da760dc43b1aeecb582d7c04",
       "php-kanon/references/domain-correctness.md": "963188f29655ea6500b9e075f21fe1875ed00cb2ea96e6e9d58e157232e6bef4",
-      "php-kanon/references/php-core.md": "c9a2ed0f8733796dc61d2f73b094b7452976ebb355216ad36d6dfbb113155116",
+      "php-kanon/references/php-core.md": "40c863acb0ecba6577563b5186a3ccfc9285ffe16a53b833507d01b840f037a7",
       "php-kanon/references/php-security.md": "471f031db705c7e1c35728b748b9c7af0b8beac87988ec2067ce4f66735d2542",
       "php-kanon/references/reliability.md": "722b419a1aabb5e5fc4e5d08b29a82c38736dfac7d02536eabcb0ed85cf570cf"
     }
