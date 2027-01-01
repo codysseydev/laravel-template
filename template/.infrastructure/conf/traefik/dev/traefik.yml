@@ -1,18 +1,11 @@
-providers:
-  docker:
-    exposedByDefault: false
-    # Only containers labelled with this product's slug, so a Traefik on a shared
-    # Docker daemon never registers another product's router.
-    constraints: "Label(`product.slug`, `{{PRODUCT_SLUG}}`)"
-
+# Static configuration of Traefik in the local development stack. Plain HTTP only.
 entryPoints:
   web:
     address: ":80"
 
-accessLog: {}
-log:
-  level: ERROR
-
-api:
-  dashboard: true
-  insecure: true
+providers:
+  docker:
+    # A container is routed only when it asks for it with traefik.enable=true.
+    exposedByDefault: false
+    # Other products on the same Docker daemon carry another slug, so they are not read.
+    constraints: "Label(`product.slug`, `{{PRODUCT_SLUG}}`)"
