@@ -309,3 +309,11 @@ A check covers less than the text of its rule. Not found by these six, so a revi
 ## Refresh `composer.lock`
 
 `template/composer.lock` is committed so a fresh clone installs the same versions. `new-repo.py` rewrites its `content-hash` for the new package name. After changing `template/composer.json`, run `composer update` in a generated repository and copy its `composer.lock` back.
+
+## License
+
+This repository is under the [MIT license](LICENSE). The license applies from the commit that adds it, and earlier versions of the Docker files in the history are not covered by it.
+
+Third-party material and its notices are listed in `template/THIRD_PARTY_NOTICES.md`, which every product gets. The Kanon rule copies in `template/.ai/rules/` and the Kanon skill folders in `template/.claude/skills/` come from [codysseydev/codyssey-skills](https://github.com/codysseydev/codyssey-skills), which has the same license and copyright holder.
+
+A repository made with `new-repo.py` gets no `LICENSE` file. It inherits `"license": "proprietary"` in `composer.json`, and its owner chooses the license.

@@ -215,6 +215,12 @@ class NewRepoTest(unittest.TestCase):
         stripped = text.replace("https://github.com/codysseydev/codyssey-skills", "").replace(".cache/codyssey-skills", "")
         self.assertNotRegex(stripped, re.compile(r"codyssey", re.I))
 
+    def test_8c_product_carries_third_party_notices_and_no_license(self):
+        """The notices cover files that every product contains. The license of a product is its owner's choice."""
+        self.build()
+        self.assertTrue(os.path.isfile(os.path.join(self.repo, "THIRD_PARTY_NOTICES.md")))
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "LICENSE")))
+
     def test_9_no_em_dash(self):
         self.build()
         # The text files (.ai, .claude, openspec, docs, CLAUDE.md, AGENTS.md) have their own author

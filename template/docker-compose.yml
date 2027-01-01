@@ -1,11 +1,8 @@
+# What every environment shares: the versions of the proxy, the database and Redis.
+# It does not run on its own. docker-compose.dev.yml adds the rest for local work.
 services:
-
   traefik:
     image: traefik:v3.8
-
-  php:
-    depends_on:
-      - traefik
 
   mysql:
     image: mysql:8.4
