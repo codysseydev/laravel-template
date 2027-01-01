@@ -9,4 +9,4 @@ checks:
     run: LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v
 teardown:
   - name: docker
-    run: for p in aardvark-works zebra-desk session-pack-tracker route-list-default route-list-custom breach; do docker compose -p $p-factory down -v --remove-orphans >/dev/null 2>&1; done; true
+    run: for p in laravel-aardvark-works laravel-zebra-desk laravel-session-pack-tracker laravel-route-list-default laravel-route-list-custom laravel-breach; do docker compose -p $p-factory down -v --remove-orphans >/dev/null 2>&1; done; true
