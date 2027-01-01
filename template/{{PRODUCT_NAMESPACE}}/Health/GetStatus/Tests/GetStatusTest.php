@@ -14,8 +14,10 @@ final class GetStatusTest extends TestCase
     {
         $this->getJson(route('health.status.show'))
             ->assertOk()
-            ->assertJsonPath('data.environment', 'testing')
-            ->assertJsonPath('data.database_reachable', true);
+            ->assertExactJson(['data' => [
+                'app' => config('app.name'),
+                'database_reachable' => true,
+            ]]);
     }
 
     #[Test]
@@ -32,7 +34,6 @@ final class GetStatusTest extends TestCase
             ->assertOk()
             ->assertExactJson(['data' => [
                 'app' => config('app.name'),
-                'environment' => 'testing',
                 'database_reachable' => false,
             ]]);
     }

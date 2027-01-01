@@ -8,7 +8,6 @@ final readonly class StatusReport
 {
     public function __construct(
         public string $app,
-        public string $environment,
         public bool $databaseReachable,
     ) {}
 }

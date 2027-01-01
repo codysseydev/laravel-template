@@ -16,11 +16,9 @@ final readonly class GetStatusQueryHandler
     public function handle(GetStatusQuery $query): StatusReport
     {
         $app = $this->config->get('app.name');
-        $environment = $this->config->get('app.env');
 
         return new StatusReport(
             is_string($app) ? $app : '',
-            is_string($environment) ? $environment : '',
             $this->database->isReachable(),
         );
     }
