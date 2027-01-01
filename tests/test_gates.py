@@ -1,8 +1,11 @@
 """Gate run: generate repositories whose namespaces sort before and after Illuminate, Framework and
-Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each. Then generate a
-fourth repository with a breaking class per compiled Kanon rule and assert that PHPArkitect and PHPStan
-report each rule and leave the correct spellings alone. The same repository has imports between two modules, and
-PHPArkitect must report the banned ones only.
+Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each. Then generate two more
+repositories, one with the default namespace and one with a custom one, and assert that route:list and make:class
+find the application namespace, that Blade components and markdown mail render, and that event discovery
+registers no listener (the last one only where a Listeners module exists). Then generate a sixth repository with
+a breaking class per compiled Kanon rule and assert that PHPArkitect and PHPStan report each rule and leave the
+correct spellings alone. The same repository has imports between two modules, and PHPArkitect must report the
+banned ones only.
 
 Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
     LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v"""
