@@ -21,7 +21,6 @@ final class StatusResource extends JsonResource
     {
         return [
             'app' => $this->report->app,
-            'environment' => $this->report->environment,
             'database_reachable' => $this->report->databaseReachable,
         ];
     }
