@@ -17,10 +17,12 @@ import git_settings  # turns off the background maintenance of Git
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "new-repo.py")
 
+# The slugs name the Compose projects (<slug>-factory). They carry the `laravel-` prefix so they do not clash with
+# the gate run of symfony-template.
 CASES = [
-    ("Aardvark Works", "aardvark-works", None),
-    ("Zebra Desk", "zebra-desk", None),
-    ("Session Pack Tracker", "session-pack-tracker", "Clients,Packs,Bookings"),
+    ("Aardvark Works", "laravel-aardvark-works", None),
+    ("Zebra Desk", "laravel-zebra-desk", None),
+    ("Session Pack Tracker", "laravel-session-pack-tracker", "Clients,Packs,Bookings"),
 ]
 
 
@@ -87,8 +89,8 @@ class ApplicationNamespaceTest(unittest.TestCase):
     are not started: none of these commands connect."""
 
     CASES = [
-        ("Sample Product", "route-list-default", None, None, "SampleProduct"),
-        ("Zebra Desk", "route-list-custom", "Orders,Listeners", "Zed", "Zed"),
+        ("Sample Product", "laravel-route-list-default", None, None, "SampleProduct"),
+        ("Zebra Desk", "laravel-route-list-custom", "Orders,Listeners", "Zed", "Zed"),
     ]
 
     def artisan(self, repo, slug, command):
@@ -932,7 +934,7 @@ class KanonCompiledChecksTest(unittest.TestCase):
     def test_each_compiled_rule_reports_its_breaking_class(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = os.path.join(tmp, "breach")
-            made = subprocess.run([sys.executable, SCRIPT, "--name", NS, "--slug", "breach", "--pitch", "Breach proof.",
+            made = subprocess.run([sys.executable, SCRIPT, "--name", NS, "--slug", "laravel-breach", "--pitch", "Breach proof.",
                                    "--target", repo, "--modules", "Orders"], capture_output=True, text=True)
             self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
             for folder, classes in (("Broken", BREAKING_CLASSES), ("Correct", CORRECT_CLASSES)):

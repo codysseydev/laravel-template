@@ -42,15 +42,15 @@ No dependency install. What each check needs:
 
 From the recipe's `teardown` section, in order, from the repo root.
 
-1. `docker`: `for p in aardvark-works zebra-desk session-pack-tracker route-list-default route-list-custom breach; do docker compose -p $p-factory down -v --remove-orphans >/dev/null 2>&1; done; true`
+1. `docker`: `for p in laravel-aardvark-works laravel-zebra-desk laravel-session-pack-tracker laravel-route-list-default laravel-route-list-custom laravel-breach; do docker compose -p $p-factory down -v --remove-orphans >/dev/null 2>&1; done; true`
 
 The tests remove their own containers, networks and volumes when they end. This step covers a run that was stopped halfway. It always exits 0, so confirm with `docker ps -a` that nothing is left. The built images (`<slug>-factory-php`) stay and make the next run faster.
 
 ## Notes
 
-The `gates` check takes a little over two minutes when Docker already has the base images and the build cache (133 seconds measured on 2027-01-01). The first run on a machine takes longer because it pulls and builds the images. It generates six repositories, one after the other, and each is a Compose project: `aardvark-works-factory`, `zebra-desk-factory`, `session-pack-tracker-factory`, `route-list-default-factory`, `route-list-custom-factory` and `breach-factory`. No host ports are published.
+The `gates` check takes a little over two minutes when Docker already has the base images and the build cache (133 seconds measured on 2027-01-01). The first run on a machine takes longer because it pulls and builds the images. It generates six repositories, one after the other, and each is a Compose project: `laravel-aardvark-works-factory`, `laravel-zebra-desk-factory`, `laravel-session-pack-tracker-factory`, `laravel-route-list-default-factory`, `laravel-route-list-custom-factory` and `laravel-breach-factory`. No host ports are published.
 
-The project names are fixed, so two gate runs of this repository must not overlap on one Docker daemon. The gate run of codysseydev/symfony-template uses three of the same names (`aardvark-works-factory`, `zebra-desk-factory` and `session-pack-tracker-factory`), so it must not overlap with this one either: the teardown of one removes the containers of the other.
+The project names are fixed, so two gate runs of this repository must not overlap on one Docker daemon: the teardown of one removes the containers of the other. The `laravel-` prefix keeps them apart from the gate run of codysseydev/symfony-template, which uses similar product names. When a test adds or renames a slug, change the `teardown` in `.factory/recipe.yml` with it.
 
 The README holds the flag and token reference.
 
