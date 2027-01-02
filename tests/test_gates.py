@@ -5,7 +5,9 @@ find the application namespace, that Blade components and markdown mail render, 
 registers no listener (the last one only where a Listeners module exists). Then generate a sixth repository with
 a breaking class per compiled Kanon rule and assert that PHPArkitect and PHPStan report each rule and leave the
 correct spellings alone. The same repository has imports between two modules, and PHPArkitect must report the
-banned ones only.
+banned ones only. Two more repositories are made with the test-only kit features of tests/fixtures/kit: the whole
+recipe passes on them, every address of a selected or added feature answers, and the address of a feature that was
+not selected answers 404. That makes eight repositories.
 
 Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
     LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v"""
@@ -13,6 +15,7 @@ import importlib.util, json, os, re, subprocess, sys, tempfile, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import git_settings  # turns off the background maintenance of Git
+import kit_fixture
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "new-repo.py")
@@ -42,14 +45,18 @@ def parse_recipe(path):
 
 @unittest.skipUnless(os.environ.get("LARAVEL_TEMPLATE_GATES") == "1", "set LARAVEL_TEMPLATE_GATES=1 to run the Docker gate run")
 class GateRunTest(unittest.TestCase):
-    def run_case(self, name, slug, modules):
+    def run_case(self, name, slug, modules, features=None, statuses=None):
         with tempfile.TemporaryDirectory() as tmp:
             repo = os.path.join(tmp, slug)
-            cmd = [sys.executable, SCRIPT, "--name", name, "--slug", slug, "--pitch", "Template self-test.", "--target", repo]
-            if modules:
-                cmd += ["--modules", modules]
-            made = subprocess.run(cmd, capture_output=True, text=True)
-            self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+            if features:
+                made = kit_fixture.create(repo, "--features", features, name=name, slug=slug)
+                self.assertEqual(made.code, 0, made.out + made.err)
+            else:
+                cmd = [sys.executable, SCRIPT, "--name", name, "--slug", slug, "--pitch", "Template self-test.", "--target", repo]
+                if modules:
+                    cmd += ["--modules", modules]
+                made = subprocess.run(cmd, capture_output=True, text=True)
+                self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
             failures, table = [], []
             try:
                 for section, step, command in parse_recipe(os.path.join(repo, ".factory", "recipe.yml")):
@@ -62,6 +69,11 @@ class GateRunTest(unittest.TestCase):
                         failures.append(f"{section}/{step}\n{(r.stdout + r.stderr)[-2000:]}")
                         if section == "setup":
                             break
+                if statuses and not failures:
+                    found, output = self.statuses(repo, statuses)
+                    table.append(f"{slug} statuses: {found}")
+                    if found != statuses:
+                        failures.append(f"statuses: expected {statuses}, got {found}\n{output[-2000:]}")
             finally:
                 for section, step, command in parse_recipe(os.path.join(repo, ".factory", "recipe.yml")):
                     if section == "teardown":
@@ -71,6 +83,22 @@ class GateRunTest(unittest.TestCase):
             print("\n".join(table))
             self.assertEqual(failures, [], "\n".join(failures))
 
+    def statuses(self, repo, addresses):
+        """Asks the application of the product for each address and returns the status codes and the whole output."""
+        with open(os.path.join(repo, "check.php"), "w", encoding="utf-8") as f:
+            f.write("<?php\nrequire __DIR__.'/vendor/autoload.php';\n"
+                    "$app = require __DIR__.'/bootstrap/app.php';\n"
+                    "$kernel = $app->make(Illuminate\\Contracts\\Http\\Kernel::class);\n"
+                    "foreach (array_slice($argv, 1) as $address) {\n"
+                    "    $response = $kernel->handle(Illuminate\\Http\\Request::create('/'.$address));\n"
+                    "    echo 'status '.$address.' '.$response->getStatusCode().PHP_EOL;\n"
+                    "}\n")
+        recipe = parse_recipe(os.path.join(repo, ".factory", "recipe.yml"))
+        prefix = next(c for s, n, c in recipe if n == "arkitect").rsplit(" composer ", 1)[0]
+        r = subprocess.run(f"{prefix} php check.php {' '.join(addresses)}", shell=True, cwd=repo, capture_output=True, text=True)
+        found = re.findall(r"^status (\S+) (\d+)$", r.stdout, re.M)
+        return {address: int(code) for address, code in found}, r.stdout + r.stderr
+
     def test_aardvark_works_namespace_sorts_before_illuminate(self):
         self.run_case(*CASES[0])
 
@@ -79,6 +107,14 @@ class GateRunTest(unittest.TestCase):
 
     def test_session_pack_tracker_with_three_modules(self):
         self.run_case(*CASES[2])
+
+    def test_kit_notes_with_an_added_feature(self):
+        self.run_case("Kit Notes", "laravel-kit-notes", None, features="test-notes,test-polls",
+                      statuses={"api/notes": 200, "api/tags": 200, "api/polls": 200})
+
+    def test_kit_tags_without_the_feature_that_needs_it(self):
+        self.run_case("Kit Tags", "laravel-kit-tags", None, features="test-tags",
+                      statuses={"api/tags": 200, "api/notes": 404})
 
 
 @unittest.skipUnless(os.environ.get("LARAVEL_TEMPLATE_GATES") == "1", "set LARAVEL_TEMPLATE_GATES=1 to run the Docker gate run")

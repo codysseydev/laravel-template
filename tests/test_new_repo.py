@@ -8,6 +8,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(REPO, "scripts", "new-repo.py")
 TEMPLATE = os.path.join(REPO, "template")
 EM_DASH = chr(0x2014)
+PRIVATE_WORDS = re.compile(r"codyssey|statamic|lemon|zernio|cloudflare", re.I)
 TOKEN_RE = re.compile(r"\{\{[A-Z][A-Z0-9_]*\}\}")
 SYNC_SOURCE_URL = "https://github.com/codysseydev/codyssey-skills"
 SYNC_CACHE_PATH = ".cache/codyssey-skills"
@@ -181,7 +182,6 @@ class NewRepoTest(unittest.TestCase):
 
     def test_8_no_private_leftovers(self):
         self.build()
-        pattern = re.compile(r"codyssey|statamic|lemon|zernio|cloudflare", re.I)
         manifest = json.loads(read(os.path.join(self.repo, "scripts", "rules-manifest.json")))
         self.assertEqual(SYNC_REPOSITORY, manifest["source"]["repository"])
         # The rule copies in .ai/rules are verbatim copies of the public Kanon references, guarded by
@@ -195,7 +195,7 @@ class NewRepoTest(unittest.TestCase):
         for path in all_paths(self.repo):
             rel = os.path.relpath(path, self.repo)
             if not exempt(rel):
-                self.assertIsNone(pattern.search(rel), path)
+                self.assertIsNone(PRIVATE_WORDS.search(rel), path)
         for path, text in file_texts(self.repo):
             rel = os.path.relpath(path, self.repo)
             if path.endswith("composer.lock") or exempt(rel):
@@ -203,7 +203,7 @@ class NewRepoTest(unittest.TestCase):
             if rel in (os.path.join("scripts", "sync-rules.py"), os.path.join("scripts", "rules-manifest.json")):
                 # Narrow exemption: the public Kanon source URL, its cache path and the public repository name.
                 text = text.replace(SYNC_SOURCE_URL, "").replace(SYNC_CACHE_PATH, "").replace(SYNC_REPOSITORY, "")
-            self.assertIsNone(pattern.search(text), path)
+            self.assertIsNone(PRIVATE_WORDS.search(text), path)
         for private in (".env", "auth.json", "patches.lock.json"):
             self.assertFalse(os.path.exists(os.path.join(self.repo, private)), private)
 
@@ -226,7 +226,8 @@ class NewRepoTest(unittest.TestCase):
         # The text files (.ai, .claude, openspec, docs, CLAUDE.md, AGENTS.md) have their own author
         # and carry upstream OpenSpec wording, so they are out of scope here.
         skip = {".ai", ".claude", "openspec", "docs", "CLAUDE.md", "AGENTS.md"}
-        for root in (self.repo, TEMPLATE, os.path.join(REPO, "module-template"), os.path.join(REPO, "scripts")):
+        for root in (self.repo, TEMPLATE, *(os.path.join(REPO, *folder) for folder in
+                                            (("module-template",), ("scripts",), ("kit",), ("tests", "fixtures", "kit")))):
             for path in all_paths(root):
                 if os.path.relpath(path, root).split(os.sep)[0] in skip:
                     continue
@@ -541,7 +542,7 @@ class RouteNamesTest(unittest.TestCase):
 
     def names(self):
         found = []
-        for folder in ("template", "module-template"):
+        for folder in ("template", "module-template", "kit", os.path.join("tests", "fixtures", "kit")):
             for root, dirs, files in os.walk(os.path.join(REPO, folder)):
                 dirs[:] = [d for d in dirs if d not in ("vendor", ".cache", "node_modules")]
                 for name in files:
@@ -552,7 +553,8 @@ class RouteNamesTest(unittest.TestCase):
 
     def test_every_route_name_shown_has_three_segments(self):
         names = self.names()
-        self.assertTrue(any(path.endswith("health-routes.php") for path, _ in names), "the health route was not found")
+        for route_file in ("health-routes.php", "notes-routes.php"):
+            self.assertTrue(any(path.endswith(route_file) for path, _ in names), f"the route in {route_file} was not found")
         for path, name in names:
             with self.subTest(path=os.path.relpath(path, REPO), name=name):
                 self.assertRegex(name, r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*){2}$")

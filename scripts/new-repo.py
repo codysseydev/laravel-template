@@ -3,23 +3,35 @@
 
 Usage: python3 scripts/new-repo.py --name "Sample Product" --slug sample-product \\
            --pitch "One line." --target <dir> [--namespace SampleProduct] \\
-           [--modules Orders,Billing] [--date YYYY-MM-DD] [--no-git]
+           [--features default,<feature>] [--modules Orders,Billing] \\
+           [--date YYYY-MM-DD] [--no-git]
 Exit code: 2 on bad input or a leftover token, otherwise 0."""
 import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys
+from typing import NamedTuple
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 TEMPLATE = os.path.join(REPO, "template")
 MODULE_TEMPLATE = os.path.join(REPO, "module-template")
+KIT = os.path.join(REPO, "kit")
 
 TOKEN_RE = re.compile(r"\{\{[A-Z][A-Z0-9_]*\}\}")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 STUDLY_RE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 RESERVED = {"Framework", "Tests", "Tools", "Illuminate", "App", "Database"}
 SAMPLE_MODULE = "Health"
+NOTHING_TO_CHOOSE = "no feature can be chosen yet"
 
 
 class InputError(Exception):
     pass
+
+
+class Feature(NamedTuple):
+    name: str
+    needs: list
+    default: bool
+    files: str
+    modules: list
 
 
 def studly(text):
@@ -182,7 +194,79 @@ def parse_modules(raw, namespace):
     return modules
 
 
-def validate(args):
+def subfolders(path):
+    return sorted(name for name in os.listdir(path) if os.path.isdir(os.path.join(path, name)))
+
+
+def load_kit(folder):
+    """The features by name, sorted. See kit/README.md for the layout of a feature."""
+    kit = {}
+    for name in subfolders(folder):
+        with open(os.path.join(folder, name, "feature.json"), encoding="utf-8") as f:
+            about = json.load(f)
+        files = os.path.join(folder, name, "files")
+        modules = os.path.join(files, "{{PRODUCT_NAMESPACE}}")
+        kit[name] = Feature(name, about["needs"], about["default"], files,
+                            subfolders(modules) if os.path.isdir(modules) else [])
+    return kit
+
+
+def with_needs(names, kit):
+    """The names and everything they need, each one after what it needs."""
+    seen, ordered = set(), []
+
+    def visit(name):
+        if name not in seen:
+            seen.add(name)
+            for needed in kit[name].needs:
+                visit(needed)
+            ordered.append(name)
+
+    for name in names:
+        visit(name)
+    return ordered
+
+
+def parse_features(raw, folder):
+    """The selected features, and for each one that was added the names of the features that need it."""
+    if raw is None:
+        return [], {}
+    kit = load_kit(folder)
+    names = [part.strip() for part in raw.split(",")]
+    if "" in names:
+        raise InputError("--features is empty or has an empty name in it")
+    chosen = set()
+    for name in names:
+        if names.count(name) > 1:
+            raise InputError(f"feature {name!r} is listed twice")
+        if name == "default":
+            defaults = {f.name for f in kit.values() if f.default}
+            if not defaults:
+                reason = "no feature is in the default set yet" if kit else NOTHING_TO_CHOOSE
+                raise InputError(f"--features default: {reason}")
+            chosen |= defaults
+        elif name in kit:
+            chosen.add(name)
+        else:
+            choices = f"choose from {', '.join(kit)}" if kit else NOTHING_TO_CHOOSE
+            raise InputError(f"unknown feature {name!r}: {choices}")
+    # Ordered over the whole kit, so the same set gives the same product however it was typed.
+    selected = set(with_needs(chosen, kit))
+    features = [kit[name] for name in with_needs(kit, kit) if name in selected]
+    added = {f.name: [other.name for other in features if f.name in other.needs]
+             for f in features if f.name not in chosen}
+    return features, added
+
+
+def refuse_feature_modules(modules, features):
+    # Ignores case, because Notes and NOTES are one folder on a Mac.
+    for module in modules:
+        for feature in features:
+            if module.lower() in (m.lower() for m in feature.modules):
+                raise InputError(f"module name {module!r} is already used by the feature {feature.name!r}")
+
+
+def validate(args, kit):
     if not args.name.strip() or any(c in args.name for c in '"\\$\n\r'):
         raise InputError("--name must be non-empty and contain no double quote, backslash, dollar sign or newline")
     if not SLUG_RE.match(args.slug):
@@ -196,23 +280,27 @@ def validate(args):
     namespace = args.namespace or studly(args.name)
     if not STUDLY_RE.match(namespace) or namespace in RESERVED:
         raise InputError(f"namespace {namespace!r} must be StudlyCase letters and digits and not reserved; pass --namespace")
-    return namespace, parse_modules(args.modules, namespace)
+    modules = parse_modules(args.modules, namespace)
+    features, added = parse_features(args.features, kit)
+    refuse_feature_modules(modules, features)
+    return namespace, modules, features, added
 
 
-def main():
+def main(argv=None, kit=KIT):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--name", required=True, help="product name, e.g. 'Sample Product'")
     ap.add_argument("--slug", required=True, help="product slug, e.g. sample-product")
     ap.add_argument("--pitch", required=True, help="one-line product pitch")
     ap.add_argument("--target", required=True, help="directory to create the repository in")
     ap.add_argument("--namespace", help="PHP namespace and folder for the product modules, default StudlyCase of --name")
+    ap.add_argument("--features", help="comma-separated kit features to add with the ones they need, or default for the default set")
     ap.add_argument("--modules", help="comma-separated module names to scaffold, e.g. Orders,Billing")
     ap.add_argument("--date", default=datetime.date.today().isoformat(), help="YYYY-MM-DD, default today")
     ap.add_argument("--no-git", action="store_true", help="skip git init and the first commit")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     try:
-        namespace, modules = validate(args)
+        namespace, modules, features, added = validate(args, kit)
     except InputError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -226,9 +314,13 @@ def main():
               "{{DATE}}": args.date}
     os.makedirs(target, exist_ok=True)
     copy_tree(TEMPLATE, target, tokens)
+    for feature in features:
+        copy_tree(feature.files, target, tokens)
     for module in modules:
         module_tokens = {**tokens, "{{MODULE}}": module, "{{MODULE_LOWER}}": module.lower()}
         copy_tree(MODULE_TEMPLATE, target, module_tokens)
+    # Two features may bring files of one module. The list names it once.
+    modules = [*dict.fromkeys(m for feature in features for m in feature.modules), *modules]
     if modules:
         add_modules_to_list(target, modules)
     refresh_lock_hash(target)
@@ -248,6 +340,10 @@ def main():
         git("commit", "-m", f"Create the {args.name} repo from the Laravel template")
 
     print(f"Created {target}")
+    if features:
+        print(f"Features: {', '.join(feature.name for feature in features)}")
+    if added:
+        print("Added: " + ", ".join(f"{name} (needed by {', '.join(by)})" for name, by in added.items()))
     print(f"Modules: {', '.join([SAMPLE_MODULE, *modules])}")
     print("Next: run the setup and check commands in .factory/recipe.yml")
     return 0

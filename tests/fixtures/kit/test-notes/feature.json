@@ -1,0 +1,6 @@
+{
+    "needs": [
+        "test-tags"
+    ],
+    "default": true
+}
