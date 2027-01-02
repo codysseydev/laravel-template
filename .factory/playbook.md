@@ -48,7 +48,7 @@ The tests remove their own containers, networks and volumes when they end. This 
 
 ## Notes
 
-The `gates` check takes a little over two minutes when Docker already has the base images and the build cache (133 seconds measured on 2027-01-01). The first run on a machine takes longer because it pulls and builds the images. It generates eight repositories, one after the other, and each is a Compose project: `laravel-aardvark-works-factory`, `laravel-zebra-desk-factory`, `laravel-session-pack-tracker-factory`, `laravel-route-list-default-factory`, `laravel-route-list-custom-factory`, `laravel-breach-factory`, `laravel-kit-notes-factory` and `laravel-kit-tags-factory`. No host ports are published.
+The `gates` check takes three to five minutes when Docker already has the base images and the build cache, depending on how busy the machine is (193 and 277 seconds measured on 2027-01-02). The first run on a machine takes longer because it pulls and builds the images. It generates eight repositories, one after the other, and each is a Compose project: `laravel-aardvark-works-factory`, `laravel-zebra-desk-factory`, `laravel-session-pack-tracker-factory`, `laravel-route-list-default-factory`, `laravel-route-list-custom-factory`, `laravel-breach-factory`, `laravel-kit-notes-factory` and `laravel-kit-tags-factory`. No host ports are published.
 
 The project names are fixed, so two gate runs of this repository must not overlap on one Docker daemon: the teardown of one removes the containers of the other. The `laravel-` prefix keeps them apart from the gate run of codysseydev/symfony-template, which uses similar product names. When a test adds or renames a slug, change the `teardown` in `.factory/recipe.yml` with it.
 
