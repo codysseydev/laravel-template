@@ -1,4 +1,5 @@
 {
     "needs": [],
-    "default": false
+    "default": false,
+    "hidden": false
 }

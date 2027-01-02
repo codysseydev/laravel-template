@@ -6,7 +6,7 @@ Usage: python3 scripts/new-repo.py --name "Sample Product" --slug sample-product
            [--features default,<feature>] [--modules Orders,Billing] \\
            [--date YYYY-MM-DD] [--no-git]
 Exit code: 2 on bad input or a leftover token, otherwise 0."""
-import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys
+import argparse, datetime, hashlib, itertools, json, os, re, shutil, subprocess, sys
 from typing import NamedTuple
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -20,18 +20,40 @@ STUDLY_RE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 RESERVED = {"Framework", "Tests", "Tools", "Illuminate", "App", "Database"}
 SAMPLE_MODULE = "Health"
 NOTHING_TO_CHOOSE = "no feature can be chosen yet"
+SKIPPED_FOLDERS = ("__pycache__", ".cache")
 
 
 class InputError(Exception):
     pass
 
 
+class Change(NamedTuple):
+    """One edit as changes.json has it. See kit/README.md."""
+    kind: str  # after, before or replace
+    anchor: str
+    text: str
+    whole_lines: bool
+
+
+class Edit(NamedTuple):
+    """A change found in the text of template/: `text` takes the place of start:end. An insertion has start == end."""
+    feature: str
+    anchor: str
+    anchor_start: int
+    start: int
+    end: int
+    whole_lines: bool
+    text: str
+
+
 class Feature(NamedTuple):
     name: str
     needs: list
     default: bool
+    hidden: bool
     files: str
     modules: list
+    changes: dict
 
 
 def studly(text):
@@ -96,9 +118,25 @@ def substitute_file_text(name, text, tokens):
     return substitute(text, escaped)
 
 
-def copy_tree(source, target, tokens):
+def copied_paths(source):
+    """The files that copy_tree writes from source, and the links to folders, with / in the paths. Without .DS_Store,
+    which a Mac puts into any folder that somebody looks at."""
+    files, links = [], []
+    for root, dirs, names in os.walk(source):
+        dirs[:] = [d for d in dirs if d not in SKIPPED_FOLDERS]
+        files += [relative_path(os.path.join(root, name), source) for name in names if name != ".DS_Store"]
+        links += [relative_path(os.path.join(root, name), source) for name in dirs if os.path.islink(os.path.join(root, name))]
+    return sorted(files), sorted(links)
+
+
+def relative_path(path, folder):
+    return os.path.relpath(path, folder).replace(os.sep, "/")
+
+
+def copy_tree(source, target, tokens, changed=None):
+    """Copies source over target. `changed` has the new text, before the tokens are filled, of files that features change."""
     for root, dirs, files in os.walk(source):
-        dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", ".cache"))
+        dirs[:] = sorted(d for d in dirs if d not in SKIPPED_FOLDERS)
         rel_root = os.path.relpath(root, source)
         dest_root = target if rel_root == "." else os.path.join(target, substitute(rel_root, tokens))
         os.makedirs(dest_root, exist_ok=True)
@@ -116,6 +154,7 @@ def copy_tree(source, target, tokens):
             except UnicodeDecodeError:
                 shutil.copy2(src, dest)
                 continue
+            text = (changed or {}).get(relative_path(src, source), text)
             result = substitute_file_text(name, text, tokens)
             if name.endswith(".php"):
                 result = sort_imports(result)
@@ -186,7 +225,7 @@ def parse_modules(raw, namespace):
     for item in (part.strip() for part in raw.split(",")):
         if not STUDLY_RE.match(item):
             raise InputError(f"module name {item!r} must be StudlyCase letters and digits")
-        if item in RESERVED or item == SAMPLE_MODULE:
+        if item in RESERVED or item.lower() == SAMPLE_MODULE.lower():
             raise InputError(f"module name {item!r} is reserved or already in the template")
         if item.lower() in (m.lower() for m in modules):
             raise InputError(f"module name {item!r} is listed twice")
@@ -198,40 +237,126 @@ def subfolders(path):
     return sorted(name for name in os.listdir(path) if os.path.isdir(os.path.join(path, name)))
 
 
+def refuse_repeated_keys(pairs):
+    keys = [key for key, _ in pairs]
+    for key in keys:
+        if keys.count(key) > 1:
+            raise InputError(f"the key {key!r} is there twice")
+    return dict(pairs)
+
+
+def read_json_object(path, shown):
+    try:
+        with open(path, encoding="utf-8") as f:
+            about = json.load(f, object_pairs_hook=refuse_repeated_keys)
+    except OSError as e:
+        raise InputError(f"{shown}: cannot be read: {e.strerror}")
+    except UnicodeDecodeError:
+        raise InputError(f"{shown}: is not UTF-8")
+    except json.JSONDecodeError as e:
+        raise InputError(f"{shown}: is not valid JSON: {e}")
+    except InputError as e:
+        raise InputError(f"{shown}: {e}")
+    if not isinstance(about, dict):
+        raise InputError(f"{shown}: must be a JSON object")
+    return about
+
+
+def is_text_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+FEATURE_KEYS = {"needs": (is_text_list, "a list of feature names"),
+                "default": (lambda value: isinstance(value, bool), "true or false"),
+                "hidden": (lambda value: isinstance(value, bool), "true or false")}
+
+
+def check_feature_json(about, shown):
+    for key in about:
+        if key not in FEATURE_KEYS:
+            raise InputError(f"{shown}: unknown key {key!r}")
+    for key, (is_valid, wanted) in FEATURE_KEYS.items():
+        if key not in about:
+            raise InputError(f"{shown}: the key {key!r} is missing")
+        if not is_valid(about[key]):
+            raise InputError(f"{shown}: {key!r} must be {wanted}")
+
+
+CHANGE_KEYS = {"after": "add", "before": "add", "replace": "with"}
+
+
+def parse_change(raw, where):
+    kind = next((key for key in CHANGE_KEYS if key in raw), None) if isinstance(raw, dict) else None
+    if kind is None or set(raw) != {kind, CHANGE_KEYS[kind]}:
+        raise InputError(f"{where}: an edit has the keys 'after' and 'add', 'before' and 'add', or 'replace' and 'with', "
+                         f"got {json.dumps(raw, ensure_ascii=False)}")
+    anchor, value = raw[kind], raw[CHANGE_KEYS[kind]]
+    if not isinstance(anchor, str) or not anchor:
+        raise InputError(f"{where}: {kind!r} must be a text that is not empty")
+    if not isinstance(value, str) and not is_text_list(value):
+        raise InputError(f"{where}: {CHANGE_KEYS[kind]!r} must be a text or a list of lines")
+    if kind != "replace" and not value:
+        raise InputError(f"{where}: 'add' is empty")
+    text = value if isinstance(value, str) else "\n".join(value)
+    return Change(kind, anchor, text, kind != "replace" and isinstance(value, list))
+
+
+def load_changes(path, shown):
+    """The changes of a feature by shared file. A feature without changes.json has none."""
+    if not os.path.lexists(path):
+        return {}
+    changes = read_json_object(path, shown)
+    for shared, edits in changes.items():
+        if not isinstance(edits, list):
+            raise InputError(f"{shown}: {shared!r} must have a list of edits")
+    return {shared: [parse_change(raw, f"{shown}: {shared}") for raw in edits] for shared, edits in changes.items()}
+
+
 def load_kit(folder):
     """The features by name, sorted. See kit/README.md for the layout of a feature."""
     kit = {}
     for name in subfolders(folder):
-        with open(os.path.join(folder, name, "feature.json"), encoding="utf-8") as f:
-            about = json.load(f)
-        files = os.path.join(folder, name, "files")
+        path, shown = os.path.join(folder, name), f"{os.path.basename(folder)}/{name}"
+        about = read_json_object(os.path.join(path, "feature.json"), f"{shown}/feature.json")
+        check_feature_json(about, f"{shown}/feature.json")
+        files = os.path.join(path, "files")
         modules = os.path.join(files, "{{PRODUCT_NAMESPACE}}")
-        kit[name] = Feature(name, about["needs"], about["default"], files,
-                            subfolders(modules) if os.path.isdir(modules) else [])
+        kit[name] = Feature(name, about["needs"], about["default"], about["hidden"], files,
+                            subfolders(modules) if os.path.isdir(modules) else [],
+                            load_changes(os.path.join(path, "changes.json"), f"{shown}/changes.json"))
+    for feature in kit.values():
+        for needed in feature.needs:
+            if needed not in kit:
+                raise InputError(f"{os.path.basename(folder)}/{feature.name}/feature.json: needs {needed!r}, "
+                                 "which is not a feature of the kit")
     return kit
 
 
 def with_needs(names, kit):
     """The names and everything they need, each one after what it needs."""
-    seen, ordered = set(), []
+    ordered = []
 
-    def visit(name):
-        if name not in seen:
-            seen.add(name)
+    def visit(name, path):
+        if name in path:
+            raise InputError(f"features need each other in a circle: {' -> '.join([*path[path.index(name):], name])}")
+        if name not in ordered:
             for needed in kit[name].needs:
-                visit(needed)
+                visit(needed, [*path, name])
             ordered.append(name)
 
     for name in names:
-        visit(name)
+        visit(name, [])
     return ordered
 
 
-def parse_features(raw, folder):
+def parse_features(raw, folder, allow_hidden):
     """The selected features, and for each one that was added the names of the features that need it."""
     if raw is None:
         return [], {}
     kit = load_kit(folder)
+    # Ordered over the whole kit, so the same set gives the same product however it was typed.
+    in_order = with_needs(kit, kit)
+    choices = [name for name in kit if allow_hidden or not any(kit[n].hidden for n in with_needs([name], kit))]
     names = [part.strip() for part in raw.split(",")]
     if "" in names:
         raise InputError("--features is empty or has an empty name in it")
@@ -240,22 +365,193 @@ def parse_features(raw, folder):
         if names.count(name) > 1:
             raise InputError(f"feature {name!r} is listed twice")
         if name == "default":
-            defaults = {f.name for f in kit.values() if f.default}
+            defaults = {f.name for f in kit.values() if f.default and not f.hidden}
             if not defaults:
-                reason = "no feature is in the default set yet" if kit else NOTHING_TO_CHOOSE
+                reason = "no feature is in the default set yet" if choices else NOTHING_TO_CHOOSE
                 raise InputError(f"--features default: {reason}")
             chosen |= defaults
         elif name in kit:
             chosen.add(name)
         else:
-            choices = f"choose from {', '.join(kit)}" if kit else NOTHING_TO_CHOOSE
-            raise InputError(f"unknown feature {name!r}: {choices}")
-    # Ordered over the whole kit, so the same set gives the same product however it was typed.
+            reason = f"choose from {', '.join(choices)}" if choices else NOTHING_TO_CHOOSE
+            raise InputError(f"unknown feature {name!r}: {reason}")
     selected = set(with_needs(chosen, kit))
-    features = [kit[name] for name in with_needs(kit, kit) if name in selected]
+    features = [kit[name] for name in in_order if name in selected]
     added = {f.name: [other.name for other in features if f.name in other.needs]
              for f in features if f.name not in chosen}
+    for feature in features:
+        if feature.hidden and not allow_hidden:
+            by = f" (needed by {', '.join(added[feature.name])})" if feature.name in added else ""
+            raise InputError(f"feature {feature.name!r} cannot be chosen yet{by}")
     return features, added
+
+
+def refuse_taken_paths(features):
+    """No two sources of the product may have one file. Ignores case, because two such paths are one file on a Mac."""
+    found = [("template/", path) for path in itertools.chain(*copied_paths(TEMPLATE))]
+    found += [(feature.name, path) for feature in features for path in itertools.chain(*copied_paths(feature.files))]
+    taken = {}
+    for owner, path in found:
+        other, its_path = taken.setdefault(path.lower(), (owner, path))
+        if other != owner:
+            refuse_taken_path(other, its_path, owner, path)
+    # A path below a link of template/ lands in the folder that the link names, and a file cannot be a folder too.
+    for owner, path in found:
+        parts = path.lower().split("/")
+        for length in range(1, len(parts)):
+            other, its_path = taken.get("/".join(parts[:length]), (owner, path))
+            if other != owner:
+                refuse_taken_path(other, its_path, owner, path)
+
+
+def refuse_taken_path(other, its_path, owner, path):
+    hint = ". A feature changes a file of template/ with changes.json" if "template/" in (other, owner) else ""
+    raise InputError(f"{other!r} has {its_path} and {owner!r} has {path}, which cannot both be in the product{hint}")
+
+
+def read_shared_file(path, shared_files, where):
+    """The text of a file in template/ that a feature may change."""
+    if path == "modules.php":
+        raise InputError(f"{where}: modules.php cannot be changed, the script writes the modules into it")
+    if path in ("composer.json", "composer.lock"):
+        raise InputError(f"{where}: {path} cannot be changed, packages for single features are not supported yet")
+    if path not in shared_files:
+        raise InputError(f"{where}: {path} is not a file of template/. A new file goes in files/")
+    try:
+        with open(os.path.join(TEMPLATE, path), encoding="utf-8") as f:
+            return f.read()
+    except UnicodeDecodeError:
+        raise InputError(f"{where}: {path} cannot be changed, it is not a text file")
+
+
+def find_edit(change, feature, text, where):
+    """Where the change goes in the text. Whole lines go between two lines, all other text goes next to the anchor."""
+    start = text.find(change.anchor)
+    if start == -1 or text.find(change.anchor, start + 1) != -1:
+        times = "does not have the text" if start == -1 else "has more than once the text"
+        raise InputError(f"{where} {times} {change.anchor!r}")
+    end = start + len(change.anchor)
+    if change.kind == "replace":
+        return Edit(feature, change.anchor, start, start, end, False, change.text)
+    if not change.whole_lines:
+        point = end if change.kind == "after" else start
+        return Edit(feature, change.anchor, start, point, point, False, change.text)
+    # Every file of template/ ends with a line break. An anchor may end with one too.
+    point = text.index("\n", end - 1) + 1 if change.kind == "after" else text.rfind("\n", 0, start) + 1
+    return Edit(feature, change.anchor, start, point, point, True, change.text + "\n")
+
+
+def conflict(path, one, other, reason):
+    who = f"two edits of {one!r}" if one == other else f"{one!r} and {other!r}"
+    return InputError(f"conflict in {path} between {who}: {reason}")
+
+
+def takes_from(one, other):
+    """Whether `one` replaces a text that `other` changes or stands next to. Whole lines also need the line break
+    before them, so a text that ends with it may not be replaced either."""
+    if one.start == one.end:
+        return False
+    return (one.start < other.anchor_start + len(other.anchor) and other.anchor_start < one.end
+            or one.start < other.start < one.end + other.whole_lines)
+
+
+PHP_TOKEN_RE = re.compile(r"""//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|=>|"""
+                          r"""(?:[\w\\]|\{\{\w+\}\})+(?:::\w+)?|\S""", re.S)
+
+
+def array_keys(text):
+    """The keys of the array entries in a piece of PHP, without the keys of arrays inside them."""
+    keys, entry, depth = set(), [], 0
+    for token in PHP_TOKEN_RE.findall(text):
+        if token.startswith(("//", "/*")):
+            continue
+        if token in (")", "]", "}"):
+            depth -= 1
+        if depth == 0:
+            if token == "=>" and len(entry) == 1:
+                keys.add(entry[0].strip("'\""))
+            entry = [] if token == "," else [*entry, token]
+        if token in ("(", "[", "{"):
+            depth += 1
+    return keys
+
+
+def stay_a_list(one, other):
+    """Whether two texts that are put next to each other are entries of one list: `, a` and `, b`, or `a, ` and `b, `."""
+    one, other = one.strip(), other.strip()
+    return one.startswith(",") and other.startswith(",") or one.endswith(",") and other.endswith(",")
+
+
+def refuse_conflicts(path, edits):
+    for one, other in itertools.combinations(edits, 2):
+        for replaced, touched in ((one, other), (other, one)):
+            if takes_from(replaced, touched):
+                raise conflict(path, replaced.feature, touched.feature,
+                               f"one replaces {replaced.anchor!r}, the other changes the text at {touched.anchor!r}")
+        if not one.start == one.end == other.start == other.end:
+            continue
+        if path.endswith(".php"):
+            for key in sorted(array_keys(one.text) & array_keys(other.text)):
+                raise conflict(path, one.feature, other.feature, f"both add the array key {key!r}")
+        if not one.whole_lines and not other.whole_lines and not stay_a_list(one.text, other.text):
+            raise conflict(path, one.feature, other.feature,
+                           f"{one.text!r} and {other.text!r} go into the line at one point and are not entries of a list")
+
+
+ENV_NAME_RE = re.compile(r"^[ \t]*(?:export[ \t]+)?([A-Za-z_][\w.]*)[ \t]*=", re.M)
+
+
+def refuse_repeated_variables(path, pieces):
+    text = "".join(piece for _, piece in pieces)
+    owners = [owner for owner, piece in pieces for _ in piece]
+    seen = {}
+    for match in ENV_NAME_RE.finditer(text):
+        owner = next(filter(None, owners[match.start(1):match.end()]), "template/")
+        name = match.group(1)
+        if name in seen:
+            raise conflict(path, seen[name], owner, f"the variable {name!r} would be there twice")
+        seen[name] = owner
+
+
+RAW_USE_LINE_RE = re.compile(r"^use [^;]+;$")
+
+
+def drop_repeated_imports(text):
+    """PHP stops on a second `use` line for one name."""
+    lines, seen = [], set()
+    for line in text.split("\n"):
+        if not RAW_USE_LINE_RE.match(line) or line not in seen:
+            lines.append(line)
+        seen.add(line)
+    return "\n".join(lines)
+
+
+def apply_edits(path, text, edits):
+    """The text with all edits in it. Each edit was found in the same text, so no edit depends on another one."""
+    refuse_conflicts(path, edits)
+    pieces, position = [], 0
+    # At one point whole lines go first, so that they do not split the line that another edit adds to.
+    for edit in sorted(edits, key=lambda e: (e.start, e.end, not e.whole_lines)):
+        pieces += [(None, text[position:edit.start]), (edit.feature, edit.text)]
+        position = edit.end
+    pieces.append((None, text[position:]))
+    if os.path.basename(path).startswith(".env"):
+        refuse_repeated_variables(path, pieces)
+    merged = "".join(piece for _, piece in pieces)
+    return drop_repeated_imports(merged) if path.endswith(".php") else merged
+
+
+def merge_changes(features, kit_name):
+    """The new text of every file of template/ that the features change, before the tokens are filled."""
+    shared_files = set(copied_paths(TEMPLATE)[0])
+    texts, edits = {}, {}
+    for feature in features:
+        where = f"{kit_name}/{feature.name}/changes.json"
+        for path, changes in feature.changes.items():
+            texts[path] = read_shared_file(path, shared_files, where)
+            edits.setdefault(path, []).extend(
+                find_edit(change, feature.name, texts[path], f"{where}: {path}") for change in changes)
+    return {path: apply_edits(path, texts[path], edits[path]) for path in texts}
 
 
 def refuse_feature_modules(modules, features):
@@ -266,7 +562,7 @@ def refuse_feature_modules(modules, features):
                 raise InputError(f"module name {module!r} is already used by the feature {feature.name!r}")
 
 
-def validate(args, kit):
+def validate(args, kit, allow_hidden):
     if not args.name.strip() or any(c in args.name for c in '"\\$\n\r'):
         raise InputError("--name must be non-empty and contain no double quote, backslash, dollar sign or newline")
     if not SLUG_RE.match(args.slug):
@@ -281,12 +577,14 @@ def validate(args, kit):
     if not STUDLY_RE.match(namespace) or namespace in RESERVED:
         raise InputError(f"namespace {namespace!r} must be StudlyCase letters and digits and not reserved; pass --namespace")
     modules = parse_modules(args.modules, namespace)
-    features, added = parse_features(args.features, kit)
+    features, added = parse_features(args.features, kit, allow_hidden)
     refuse_feature_modules(modules, features)
-    return namespace, modules, features, added
+    refuse_taken_paths(features)
+    return namespace, modules, features, added, merge_changes(features, os.path.basename(kit))
 
 
-def main(argv=None, kit=KIT):
+def main(argv=None, kit=KIT, allow_hidden=False):
+    """`allow_hidden` is for the tests of this repository. The command has no way to set it."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--name", required=True, help="product name, e.g. 'Sample Product'")
     ap.add_argument("--slug", required=True, help="product slug, e.g. sample-product")
@@ -300,7 +598,7 @@ def main(argv=None, kit=KIT):
     args = ap.parse_args(argv)
 
     try:
-        namespace, modules, features, added = validate(args, kit)
+        namespace, modules, features, added, changed = validate(args, kit, allow_hidden)
     except InputError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -313,7 +611,7 @@ def main(argv=None, kit=KIT):
               "{{PRODUCT_PITCH}}": args.pitch, "{{PRODUCT_NAMESPACE}}": namespace,
               "{{DATE}}": args.date}
     os.makedirs(target, exist_ok=True)
-    copy_tree(TEMPLATE, target, tokens)
+    copy_tree(TEMPLATE, target, tokens, changed)
     for feature in features:
         copy_tree(feature.files, target, tokens)
     for module in modules:

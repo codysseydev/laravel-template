@@ -2,5 +2,6 @@
     "needs": [
         "test-tags"
     ],
-    "default": true
+    "default": true,
+    "hidden": false
 }

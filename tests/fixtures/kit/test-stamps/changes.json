@@ -1,0 +1,57 @@
+{
+    "bootstrap/app.php": [
+        {
+            "after": "use {{PRODUCT_NAMESPACE}}\\Health\\GetStatus\\LimitStatusRequests;",
+            "add": [
+                "use {{PRODUCT_NAMESPACE}}\\Stamps\\GetStampSheet\\LabelStamps;"
+            ]
+        },
+        {
+            "after": "'health.limit' => LimitStatusRequests::class",
+            "add": ", 'stamps.label' => LabelStamps::class"
+        }
+    ],
+    "bootstrap/providers.php": [
+        {
+            "after": "use Framework\\Cors\\CorsServiceProvider;",
+            "add": [
+                "use Framework\\Ink\\InkServiceProvider;"
+            ]
+        },
+        {
+            "after": "    CorsServiceProvider::class,",
+            "add": [
+                "    InkServiceProvider::class,"
+            ]
+        }
+    ],
+    "config/services.php": [
+        {
+            "before": "    'slack' => [",
+            "add": [
+                "    'stamps' => [",
+                "        'ink' => env('STAMP_INK'),",
+                "    ],",
+                ""
+            ]
+        }
+    ],
+    ".env.example": [
+        {
+            "after": "FRONTEND_URL=http://localhost:3000",
+            "add": [
+                "",
+                "STAMP_INK=violet"
+            ]
+        }
+    ],
+    "phpunit.xml": [
+        {
+            "before": "<env name=\"SESSION_DRIVER\" value=\"array\"/>",
+            "add": [
+                "        <!-- Differs from .env.example, so the test proves that the variable reaches config/services.php. -->",
+                "        <env name=\"STAMP_INK\" value=\"green\"/>"
+            ]
+        }
+    ]
+}

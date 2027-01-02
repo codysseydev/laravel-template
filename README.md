@@ -45,7 +45,7 @@ Folder and file names may carry tokens. `module-template/` is the stub for one `
 
 ## The kit
 
-The kit is a set of optional features for a new product, as an API without screens. Each feature is a folder in `kit/`, and `--features` copies the chosen ones into the product. [kit/README.md](kit/README.md) describes how to write one.
+The kit is a set of optional features for a new product, as an API without screens. Each feature is a folder in `kit/`, and `--features` copies the chosen ones into the product. A feature can also change files that every product has, such as `bootstrap/app.php`. [kit/README.md](kit/README.md) describes how to write one.
 
 No feature can be chosen yet. The kit is empty, so every use of `--features` is refused today, `default` included.
 
@@ -53,6 +53,8 @@ No feature can be chosen yet. The kit is empty, so every use of `--features` is 
 - `--features default` adds all features of the default set. Other names can follow, as in `--features default,a`.
 - Without `--features` the product gets no kit feature.
 - An empty list, an unknown name and a name that is listed twice are refused.
+- A hidden feature is one that is not finished. It is refused, and so is a feature that needs it. It is not part of the default set.
+- Selected features that do not fit together are refused, for example when both replace the same line of a shared file.
 - A name in `--modules` is refused when a selected feature has a module of that name, in any mix of upper and lower case. Without that feature the name is accepted.
 
 The script refuses these before it creates anything: it ends with exit code 2, and there is no folder.
@@ -238,7 +240,7 @@ These tests build sample repositories and inspect them, and test the import sort
 
 They need Node 22.18 or a later 22.x, or Node 24.2 or newer. `tests.test_kanon_compiled` compiles the three Kanon check files from the pinned commit. When `KANON_SKILLS_DIR` is unset, the run fetches that commit once, shallow, into `template/.cache/codyssey-skills` (gitignored) and needs the network for that first run. When it is set, it must name a checkout that has the commit, and then nothing is fetched. If the commit is missing there, the source comparison in `tests/test_rules_drift.py` fails, and `tests.test_kanon_compiled` falls back to that cache, fetching the commit when the cache lacks it. The Node 20 in Prerequisites is for products, not for these tests.
 
-The gate run builds eight repositories. On three of them (namespaces that sort before and after Illuminate, Framework and Tests) it runs the whole recipe. On two more, one with the default namespace and one with a custom one, it asserts that `route:list` and `make:class` find the application namespace, that Blade components and markdown mail render, and, in the one that has a `Listeners` module, that event discovery registers no listener. The sixth has a breaking class per compiled Kanon rule, and the run asserts that PHPArkitect and PHPStan report each rule. It also has correct classes that come close to a rule, and the run asserts that no Kanon check reports them. One of its modules imports from another, in production code and in tests, and the run asserts that PHPArkitect reports only the banned imports. The last two are made with the test-only features in `tests/fixtures/kit/`, which no option of the script selects. On both it runs the whole recipe and then asks the application for the addresses of the features. In one product a chosen feature brings in the one it needs, and all addresses answer 200. In the other only the needed feature is chosen, and the address of the first one answers 404. It needs Docker:
+The gate run builds eight repositories. On three of them (namespaces that sort before and after Illuminate, Framework and Tests) it runs the whole recipe and asserts that Composer does not report the lock file as out of date. On two more, one with the default namespace and one with a custom one, it asserts that `route:list` and `make:class` find the application namespace, that Blade components and markdown mail render, and, in the one that has a `Listeners` module, that event discovery registers no listener. The sixth has a breaking class per compiled Kanon rule, and the run asserts that PHPArkitect and PHPStan report each rule. It also has correct classes that come close to a rule, and the run asserts that no Kanon check reports them. One of its modules imports from another, in production code and in tests, and the run asserts that PHPArkitect reports only the banned imports. The last two are made with the test-only features in `tests/fixtures/kit/`, which no option of the script selects. On both it runs the whole recipe, checks the lock file in the same way and then asks the application for the addresses of the features. In one product a chosen feature brings in the one it needs, two features change the same shared files, one of them is hidden, and all addresses answer 200. In the other only the needed feature is chosen, and the address of the first one answers 404. It needs Docker:
 
 ```
 LARAVEL_TEMPLATE_GATES=1 python3 -m unittest tests.test_gates -v

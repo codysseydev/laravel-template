@@ -1,12 +1,14 @@
 """Gate run: generate repositories whose namespaces sort before and after Illuminate, Framework and
-Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each. Then generate two more
+Tests, then run the whole .factory/recipe.yml (setup, five checks, teardown) on each and assert that Composer does
+not report the lock file as out of date. Then generate two more
 repositories, one with the default namespace and one with a custom one, and assert that route:list and make:class
 find the application namespace, that Blade components and markdown mail render, and that event discovery
 registers no listener (the last one only where a Listeners module exists). Then generate a sixth repository with
 a breaking class per compiled Kanon rule and assert that PHPArkitect and PHPStan report each rule and leave the
 correct spellings alone. The same repository has imports between two modules, and PHPArkitect must report the
-banned ones only. Two more repositories are made with the test-only kit features of tests/fixtures/kit: the whole
-recipe passes on them, every address of a selected or added feature answers, and the address of a feature that was
+banned ones only. Two more repositories are made with the test-only kit features of tests/fixtures/kit, one of them
+with a hidden feature and with two features that change the same files of template/: the whole recipe passes on them,
+the lock file is current, every address of a selected or added feature answers, and the address of a feature that was
 not selected answers 404. That makes eight repositories.
 
 Needs Docker, so it only runs when LARAVEL_TEMPLATE_GATES=1:
@@ -49,7 +51,7 @@ class GateRunTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = os.path.join(tmp, slug)
             if features:
-                made = kit_fixture.create(repo, "--features", features, name=name, slug=slug)
+                made = kit_fixture.create(repo, "--features", features, allow_hidden=True, name=name, slug=slug)
                 self.assertEqual(made.code, 0, made.out + made.err)
             else:
                 cmd = [sys.executable, SCRIPT, "--name", name, "--slug", slug, "--pitch", "Template self-test.", "--target", repo]
@@ -69,6 +71,8 @@ class GateRunTest(unittest.TestCase):
                         failures.append(f"{section}/{step}\n{(r.stdout + r.stderr)[-2000:]}")
                         if section == "setup":
                             break
+                if not failures:
+                    failures += self.lock_faults(repo)
                 if statuses and not failures:
                     found, output = self.statuses(repo, statuses)
                     table.append(f"{slug} statuses: {found}")
@@ -83,6 +87,17 @@ class GateRunTest(unittest.TestCase):
             print("\n".join(table))
             self.assertEqual(failures, [], "\n".join(failures))
 
+    def in_container(self, repo, command):
+        """Runs a command in the PHP container of the product, as the recipe does."""
+        recipe = parse_recipe(os.path.join(repo, ".factory", "recipe.yml"))
+        prefix = next(c for s, n, c in recipe if n == "arkitect").rsplit(" composer ", 1)[0]
+        return subprocess.run(f"{prefix} {command}", shell=True, cwd=repo, capture_output=True, text=True)
+
+    def lock_faults(self, repo):
+        """`composer install` only warns about a lock file that is out of date and exits 0. `composer validate` exits 2."""
+        r = self.in_container(repo, "composer validate --no-check-publish")
+        return [] if r.returncode == 0 else [f"composer validate: exit {r.returncode}\n{(r.stdout + r.stderr)[-2000:]}"]
+
     def statuses(self, repo, addresses):
         """Asks the application of the product for each address and returns the status codes and the whole output."""
         with open(os.path.join(repo, "check.php"), "w", encoding="utf-8") as f:
@@ -93,9 +108,7 @@ class GateRunTest(unittest.TestCase):
                     "    $response = $kernel->handle(Illuminate\\Http\\Request::create('/'.$address));\n"
                     "    echo 'status '.$address.' '.$response->getStatusCode().PHP_EOL;\n"
                     "}\n")
-        recipe = parse_recipe(os.path.join(repo, ".factory", "recipe.yml"))
-        prefix = next(c for s, n, c in recipe if n == "arkitect").rsplit(" composer ", 1)[0]
-        r = subprocess.run(f"{prefix} php check.php {' '.join(addresses)}", shell=True, cwd=repo, capture_output=True, text=True)
+        r = self.in_container(repo, f"php check.php {' '.join(addresses)}")
         found = re.findall(r"^status (\S+) (\d+)$", r.stdout, re.M)
         return {address: int(code) for address, code in found}, r.stdout + r.stderr
 
@@ -109,12 +122,12 @@ class GateRunTest(unittest.TestCase):
         self.run_case(*CASES[2])
 
     def test_kit_notes_with_an_added_feature(self):
-        self.run_case("Kit Notes", "laravel-kit-notes", None, features="test-notes,test-polls",
-                      statuses={"api/notes": 200, "api/tags": 200, "api/polls": 200})
+        self.run_case("Kit Notes", "laravel-kit-notes", None, features="test-notes,test-polls,test-stamps",
+                      statuses={"api/notes": 200, "api/tags": 200, "api/polls": 200, "api/stamps": 200})
 
     def test_kit_tags_without_the_feature_that_needs_it(self):
         self.run_case("Kit Tags", "laravel-kit-tags", None, features="test-tags",
-                      statuses={"api/tags": 200, "api/notes": 404})
+                      statuses={"api/tags": 200, "api/notes": 404, "api/stamps": 404})
 
 
 @unittest.skipUnless(os.environ.get("LARAVEL_TEMPLATE_GATES") == "1", "set LARAVEL_TEMPLATE_GATES=1 to run the Docker gate run")
